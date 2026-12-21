@@ -56,18 +56,15 @@ const SERVICE_DOT_COLORS: Record<string, string> = {
   Other: '#85858b',
 };
 
-const StudioMark: React.FC = () => (
-  <svg
-    width="18"
-    height="18"
-    viewBox="0 0 18 18"
-    fill="none"
-    aria-hidden="true"
-    className="shrink-0"
-  >
-    <rect x="1.5" y="2.5" width="15" height="13" rx="3" stroke="#ededed" strokeWidth="1.4" />
-    <path d="M7.25 6.4L12.1 9L7.25 11.6V6.4Z" fill="#e5a93c" />
-  </svg>
+const StudioMark: React.FC<{ size?: number }> = ({ size = 26 }) => (
+  <img
+    src="/logo.png"
+    alt="SYN Studio"
+    width={size}
+    height={size}
+    style={{ width: size, height: size }}
+    className="shrink-0 object-contain drop-shadow-[0_2px_8px_rgba(240,180,67,0.3)]"
+  />
 );
 
 export default function App() {
@@ -404,26 +401,30 @@ export default function App() {
 
   if (!authChecked) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#141415] text-[13px] text-[#85858b]">
-        Loading EditDesk
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#13110f] text-[13px] text-[#8a8278]">
+        <StudioMark size={40} />
+        <span>Loading SYN Studio</span>
       </div>
     );
   }
 
   if (!authorized) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#141415] p-6">
+      <div className="flex min-h-screen items-center justify-center bg-[#13110f] p-6">
         <form
           onSubmit={handlePinSubmit}
-          className="w-full max-w-xs space-y-4 rounded-2xl border border-[#ededed]/[0.08] bg-[#19191b] p-6 text-center"
+          className="studio-card w-full max-w-xs space-y-4 rounded-2xl p-6 text-center"
         >
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[#232325] text-[#a1a1a6]">
-            <Lock className="h-4 w-4" strokeWidth={1.5} />
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#f0b443]/25 bg-[#121110] shadow-[0_0_28px_rgba(240,180,67,0.16)]">
+            <StudioMark size={44} />
           </div>
           <div>
-            <h1 className="text-base font-medium text-[#ededed]">Owner unlock</h1>
-            <p className="mt-1 text-[13px] text-[#85858b]">
-              Enter the mobile PIN shown on desktop
+            <div className="flex items-center justify-center gap-1.5 text-base font-medium text-[#f3efe8]">
+              <Lock className="h-3.5 w-3.5 text-[#f0b443]" strokeWidth={1.6} />
+              <span>SYN Studio</span>
+            </div>
+            <p className="mt-1 text-[13px] text-[#8a8278]">
+              Enter your owner PIN to unlock
             </p>
           </div>
           <input
@@ -433,12 +434,12 @@ export default function App() {
             value={pinInput}
             onChange={(e) => setPinInput(e.target.value)}
             placeholder="••••"
-            className="w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] py-2.5 text-center font-mono text-lg tracking-[0.4em] text-[#ededed] focus:border-[#e5a93c]/60 focus:outline-none"
+            className="w-full rounded-lg border border-[#f0b443]/20 bg-[#121110] py-2.5 text-center font-mono text-lg tracking-[0.4em] text-[#f3efe8] focus:border-[#f0b443]/60 focus:outline-none"
           />
           {pinError && <div className="text-xs text-[#e5484d]">{pinError}</div>}
           <button
             type="submit"
-            className="h-10 w-full rounded-lg bg-[#ededed] text-[13px] font-medium text-[#0f0f10] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-white active:scale-[0.98]"
+            className="studio-gold-btn h-10 w-full rounded-lg text-[13px] font-semibold active:scale-[0.98]"
           >
             Unlock
           </button>
@@ -449,8 +450,9 @@ export default function App() {
 
   if (!snapshot) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#141415] text-[13px] text-[#85858b]">
-        Opening ledger
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#13110f] text-[13px] text-[#8a8278]">
+        <StudioMark size={40} />
+        <span>Opening ledger</span>
       </div>
     );
   }
@@ -475,15 +477,15 @@ export default function App() {
   ];
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#141415] text-[#ededed] md:flex-row">
+    <div className="flex min-h-screen flex-col bg-[#13110f] text-[#f3efe8] md:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-[240px] lg:w-[256px] shrink-0 flex-col justify-between border-r border-[#ededed]/[0.07] bg-[#0f0f10] p-4 md:sticky md:top-0 md:flex md:h-screen md:overflow-y-auto">
+      <aside className="hidden w-[240px] lg:w-[256px] shrink-0 flex-col justify-between border-r border-[#f0b443]/[0.1] bg-[#0e0d0b] p-4 md:sticky md:top-0 md:flex md:h-screen md:overflow-y-auto">
         <div>
           {/* Brand Header */}
-          <div className="flex h-9 items-center justify-between px-2">
+          <div className="flex h-10 items-center justify-between px-2">
             <div className="flex items-center gap-2.5">
-              <StudioMark />
-              <span className="text-[15px] font-medium tracking-[-0.01em] text-[#ededed]">
+              <StudioMark size={26} />
+              <span className="text-[15px] font-medium tracking-[-0.01em] text-[#f3efe8]">
                 {snapshot.settings.agency_name}
               </span>
             </div>
@@ -639,12 +641,12 @@ export default function App() {
       {/* Main Content Shell */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar */}
-        <header className="pt-safe sticky top-0 z-30 border-b border-[#ededed]/[0.07] bg-[#141415]/95 px-4 backdrop-blur-md md:px-8">
+        <header className="pt-safe sticky top-0 z-30 border-b border-[#f0b443]/[0.1] bg-[#13110f]/95 px-4 backdrop-blur-md md:px-8">
           <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-4">
             {/* Mobile Brand */}
             <div className="flex items-center gap-2 md:hidden">
-              <StudioMark />
-              <span className="text-[15px] font-medium text-[#ededed]">
+              <StudioMark size={24} />
+              <span className="text-[15px] font-medium text-[#f3efe8]">
                 {snapshot.settings.agency_name}
               </span>
               <span
@@ -719,9 +721,9 @@ export default function App() {
                   setShowOrderModal(true);
                 }}
                 aria-label="New order"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#ededed] px-3.5 text-[13px] font-medium text-[#0f0f10] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-white active:scale-[0.98]"
+                className="studio-gold-btn inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-[13px] font-semibold active:scale-[0.98]"
               >
-                <Plus className="h-4 w-4" strokeWidth={1.75} />
+                <Plus className="h-4 w-4" strokeWidth={2} />
                 <span className="hidden sm:inline">New order</span>
               </button>
             </div>
@@ -823,7 +825,7 @@ export default function App() {
       </div>
 
       {/* Mobile Bottom Tab Bar */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-[#ededed]/[0.08] bg-[#0f0f10]/95 backdrop-blur-md md:hidden">
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-[#f0b443]/[0.12] bg-[#0e0d0b]/95 backdrop-blur-md md:hidden">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;

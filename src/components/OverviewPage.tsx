@@ -54,19 +54,19 @@ const SettlementCardVisual: React.FC<{ latestCode: string; prefix: string }> = (
   return (
     <div className="pointer-events-none relative hidden h-28 w-44 shrink-0 select-none sm:block">
       <div
-        className="absolute right-0 top-1 h-24 w-36 rounded-xl border border-[#ededed]/[0.08]"
+        className="absolute right-0 top-1 h-24 w-36 rounded-xl border border-[#f0b443]/15"
         style={{
-          background: 'linear-gradient(145deg, #27272b 0%, #161618 65%, #111113 100%)',
+          background: 'linear-gradient(145deg, #2b2318 0%, #171410 65%, #110f0c 100%)',
           transform: 'rotate(-8deg) translate(8px, -4px)',
-          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12), 0 12px 24px rgba(0,0,0,0.45)',
+          boxShadow: 'inset 0 1px 0 rgba(255,218,140,0.14), 0 12px 24px rgba(0,0,0,0.5)',
         }}
       />
       <div
-        className="absolute bottom-0 left-0 flex h-24 w-38 flex-col justify-between rounded-xl border border-[#ededed]/[0.14] p-3"
+        className="absolute bottom-0 left-0 flex h-24 w-38 flex-col justify-between rounded-xl border border-[#f0b443]/25 p-3"
         style={{
-          background: 'linear-gradient(135deg, #323238 0%, #1c1c20 55%, #121214 100%)',
+          background: 'linear-gradient(135deg, #352b1d 0%, #1e1913 55%, #12100d 100%)',
           transform: 'rotate(-14deg) translateY(8px)',
-          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 18px 30px rgba(0,0,0,0.65)',
+          boxShadow: 'inset 0 1px 0 rgba(255,220,145,0.22), 0 18px 30px rgba(0,0,0,0.65)',
         }}
       >
         <div className="flex items-center justify-between">
@@ -77,21 +77,22 @@ const SettlementCardVisual: React.FC<{ latestCode: string; prefix: string }> = (
               width="19"
               height="14"
               rx="2.5"
-              fill="#3e3e44"
-              stroke="rgba(237,237,237,0.25)"
+              fill="#4b3c28"
+              stroke="rgba(240,180,67,0.38)"
             />
-            <line x1="6.5" y1="0.5" x2="6.5" y2="14.5" stroke="rgba(237,237,237,0.18)" />
-            <line x1="13.5" y1="0.5" x2="13.5" y2="14.5" stroke="rgba(237,237,237,0.18)" />
-            <line x1="0.5" y1="7.5" x2="19.5" y2="7.5" stroke="rgba(237,237,237,0.18)" />
+            <line x1="6.5" y1="0.5" x2="6.5" y2="14.5" stroke="rgba(240,180,67,0.24)" />
+            <line x1="13.5" y1="0.5" x2="13.5" y2="14.5" stroke="rgba(240,180,67,0.24)" />
+            <line x1="0.5" y1="7.5" x2="19.5" y2="7.5" stroke="rgba(240,180,67,0.24)" />
           </svg>
-          <svg width="13" height="13" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-            <rect x="1.5" y="2.5" width="15" height="13" rx="3" stroke="#d4d4d8" strokeWidth="1.4" />
-            <path d="M7.25 6.4L12.1 9L7.25 11.6V6.4Z" fill="#e5a93c" />
-          </svg>
+          <img
+            src="/logo.png"
+            alt=""
+            className="h-5 w-5 object-contain drop-shadow-[0_1px_4px_rgba(240,180,67,0.35)]"
+          />
         </div>
-        <div className="font-mono text-[10px] tracking-[0.14em] text-[#d4d4d8]/80 tabular-nums">
+        <div className="font-mono text-[10px] tracking-[0.14em] text-[#f3efe8]/85 tabular-nums">
           •••• •••• {tailDigits}
-          <div className="mt-0.5 text-[8px] tracking-widest text-[#85858b]">{prefix} LEDGER</div>
+          <div className="mt-0.5 text-[8px] tracking-widest text-[#e5a93c]">{prefix} LEDGER</div>
         </div>
       </div>
     </div>

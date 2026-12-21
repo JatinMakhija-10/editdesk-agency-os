@@ -29,7 +29,7 @@ const inputCls =
   'h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed] placeholder-[#85858b] focus:border-[#ededed]/25 focus:outline-none';
 const labelCls = 'mb-1.5 block text-xs text-[#a1a1a6]';
 const primaryBtnCls =
-  'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#ededed] px-4 text-[13px] font-medium text-[#0f0f10] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-white active:scale-[0.98] disabled:opacity-50';
+  'studio-gold-btn inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-4 text-[13px] font-semibold active:scale-[0.98] disabled:opacity-50';
 const secondaryBtnCls =
   'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3.5 text-[13px] font-normal text-[#ededed] hover:bg-[#2a2a2d] active:scale-[0.98]';
 

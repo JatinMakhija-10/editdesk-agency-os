@@ -318,12 +318,16 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-2 w-2 rounded-full bg-[#e5a93c] shadow-[0_0_8px_rgba(229,169,60,0.8)]" />
-            <h1 className="text-[28px] font-normal leading-[1.15] tracking-[-0.02em] text-[#ededed]">
+            <img
+              src="/logo.png"
+              alt="SYN Studio"
+              className="h-7 w-7 object-contain drop-shadow-[0_2px_8px_rgba(240,180,67,0.3)]"
+            />
+            <h1 className="text-[28px] font-normal leading-[1.15] tracking-[-0.02em] text-[#f3efe8]">
               JARVIS
             </h1>
-            <span className="rounded-md border border-[#ededed]/[0.08] bg-[#19191b] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#85858b]">
-              Co-Pilot
+            <span className="rounded-md border border-[#f0b443]/25 bg-[#1b1814] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#f0b443]">
+              SYN Co-Pilot
             </span>
           </div>
           <p className="mt-1.5 text-[13px] text-[#85858b]">
@@ -1170,9 +1174,9 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
               type="button"
               disabled={busy || !prompt.trim()}
               onClick={() => handleSend(undefined, true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#ededed] px-4 text-xs font-medium text-[#0f0f10] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-white disabled:opacity-45"
+              className="studio-gold-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-45"
             >
-              <Send className="h-3.5 w-3.5 text-[#0f0f10]" strokeWidth={1.75} />
+              <Send className="h-3.5 w-3.5" strokeWidth={2} />
               Send
             </button>
           </div>

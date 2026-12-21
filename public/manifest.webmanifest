@@ -1,12 +1,12 @@
 {
-  "name": "EditDesk — SYN Studio",
-  "short_name": "EditDesk",
-  "description": "Agency Order, Payout & AI Finance Manager",
+  "name": "SYN Studio — EditDesk",
+  "short_name": "SYN Studio",
+  "description": "SYN Studio Agency Order, Payout & Jarvis Finance Manager",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#141415",
-  "theme_color": "#141415",
+  "background_color": "#121110",
+  "theme_color": "#121110",
   "icons": [
     {
       "src": "/icon-192.png",

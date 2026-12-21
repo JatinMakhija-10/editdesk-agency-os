@@ -52,6 +52,26 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
     }
   };
 
+  const handleDeletePayment = async (id: number) => {
+    try {
+      const res = await api.deletePayment(id);
+      onRefresh(res.snapshot);
+      onNotify('Client receipt deleted');
+    } catch (err: any) {
+      onNotify(err.message, true);
+    }
+  };
+
+  const handleDeletePayout = async (id: number) => {
+    try {
+      const res = await api.deleteEditorPayout(id);
+      onRefresh(res.snapshot);
+      onNotify('Editor payout deleted');
+    } catch (err: any) {
+      onNotify(err.message, true);
+    }
+  };
+
   const handleApplyClientAdvance = async (paymentId: number, orderId: number) => {
     try {
       const res = await api.allocateAdvance(paymentId, { order_id: orderId });
@@ -87,6 +107,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <a
             href="/api/export/orders.csv"
+            download="editdesk-orders.csv"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
           >
             <Download className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
@@ -94,6 +115,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
           </a>
           <a
             href="/api/export/backup.json"
+            download="editdesk-backup.json"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
           >
             <Download className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
@@ -283,6 +305,15 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                           {formatINR(p.unallocated_amount)} unallocated
                         </span>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePayment(p.id)}
+                        aria-label="Delete client receipt"
+                        title="Delete receipt"
+                        className="ml-1 flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-[#232325] hover:text-[#e5484d]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      </button>
                     </div>
                   </div>
                   {p.allocations.length > 0 && (
@@ -367,6 +398,15 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                           {formatINR(ep.unallocated_amount)} unallocated
                         </span>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePayout(ep.id)}
+                        aria-label="Delete editor payout"
+                        title="Delete payout"
+                        className="ml-1 flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-[#232325] hover:text-[#e5484d]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      </button>
                     </div>
                   </div>
                   {ep.allocations.length > 0 && (

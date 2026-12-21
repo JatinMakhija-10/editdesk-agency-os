@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -8,11 +8,11 @@ import {
   Mic,
   MicOff,
   RotateCcw,
+  Send,
   Sparkles,
   Square,
   Terminal,
   Trash2,
-  Volume2,
   VolumeX,
   Zap,
 } from 'lucide-react';
@@ -57,16 +57,26 @@ interface AiAssistantPageProps {
   onClearDrafts: () => void;
   onClearLog: () => void;
   initialPrompt?: string;
+  focusNonce?: number;
 }
 
 const PROMPT_GROUPS: { group: string; items: string[] }[] = [
   {
-    group: 'Orders & Team',
+    group: 'Jarvis Briefing',
+    items: [
+      'Brief me',
+      'Who owes me money?',
+      'What needs attention?',
+      'What can you do?',
+    ],
+  },
+  {
+    group: 'Orders & Edits',
     items: [
       'Got 30 static ads order for 10k',
       'Bloom Care wants a new short on skincare routine, assign to Rohan',
-      'Add client Apex Media shorts rate 1200',
-      'Add editor Kunal',
+      'Mark last order delivered',
+      'Delete last order',
     ],
   },
   {
@@ -75,16 +85,16 @@ const PROMPT_GROUPS: { group: string; items: string[] }[] = [
       'Bloom Care sent 5k UPI today',
       'Paid Rohan 1750',
       'Send WhatsApp reminder to Bloom Care',
-      'Who owes me money?',
+      'Remind them',
     ],
   },
   {
-    group: 'App Control & Analytics',
+    group: 'App Control',
     items: [
       'Show unpaid orders',
       'Open production board',
       'Open finances',
-      'What is our collection rate and top client?',
+      'Export CSV',
     ],
   },
 ];
@@ -134,11 +144,14 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
   onClearDrafts,
   onClearLog,
   initialPrompt = '',
+  focusNonce = 0,
 }) => {
   const [prompt, setPrompt] = useState(initialPrompt);
   const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
   const [activePresetGroup, setActivePresetGroup] = useState(0);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const threadEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (initialPrompt.trim()) {
@@ -146,17 +159,124 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
     }
   }, [initialPrompt]);
 
+  useEffect(() => {
+    if (focusNonce > 0) {
+      inputRef.current?.focus();
+    }
+  }, [focusNonce]);
+
+  const chronologicalLog = useMemo(() => [...sessionLog].reverse(), [sessionLog]);
+
+  useEffect(() => {
+    threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [chronologicalLog.length, pendingDrafts.length, busy]);
+
+  const handleConfirmAll = async () => {
+    if (pendingDrafts.length === 0) return;
+    setSaving(true);
+    try {
+      let latestSnap = snapshot;
+      const orderDrafts = pendingDrafts.filter((d) => d.type === 'order');
+      const otherDrafts = pendingDrafts.filter((d) => d.type !== 'order');
+
+      if (orderDrafts.length > 1) {
+        const res = await api.createBatchOrders(orderDrafts);
+        latestSnap = res.snapshot;
+      } else if (orderDrafts.length === 1) {
+        const res = await api.createOrder(orderDrafts[0]);
+        latestSnap = res.snapshot;
+      }
+
+      for (const d of otherDrafts) {
+        if (d.type === 'client_payment') {
+          const res = await api.recordPayment({
+            client_id: d.client_id,
+            client_name: d.client_name,
+            payment_date: d.payment_date || todayIso(),
+            amount: Number(d.amount),
+            method: d.method || 'UPI',
+            mode: d.mode || 'fifo',
+            notes: d.notes || 'Added via JARVIS',
+          });
+          latestSnap = res.snapshot;
+        } else if (d.type === 'editor_payout') {
+          const res = await api.recordEditorPayout({
+            editor_id: d.editor_id,
+            editor_name: d.editor_name,
+            payout_date: d.payout_date || todayIso(),
+            amount: Number(d.amount),
+            method: d.method || 'UPI',
+            mode: d.mode || 'fifo',
+            notes: d.notes || 'Added via JARVIS',
+          });
+          latestSnap = res.snapshot;
+        } else if (d.type === 'expense') {
+          const res = await api.recordExpense(d);
+          latestSnap = res.snapshot;
+        } else if (d.type === 'order_update') {
+          const res = await api.updateOrder(d.order_id, d.patch);
+          latestSnap = res.snapshot;
+        } else if (d.type === 'order_delete') {
+          const res = await api.deleteOrder(d.order_id, {
+            force: true,
+            removeExclusivePayments: Boolean(d.removeExclusivePayments),
+          });
+          latestSnap = res.snapshot;
+        } else if (d.type === 'client') {
+          const res = await api.saveClient(d);
+          latestSnap = res.snapshot;
+        } else if (d.type === 'editor') {
+          const res = await api.saveEditor(d);
+          latestSnap = res.snapshot;
+        }
+      }
+
+      const savedCount = pendingDrafts.length;
+      const latestCode = latestSnap.orders[0]?.order_code;
+      const deletedCount = otherDrafts.filter((d) => d.type === 'order_delete').length;
+      const summaryMsg =
+        deletedCount > 0 && orderDrafts.length === 0
+          ? `Deleted ${deletedCount} order(s) from ledger`
+          : orderDrafts.length > 0 && latestCode
+          ? `Saved ${orderDrafts.length} order(s) — latest code ${latestCode}`
+          : `Executed ${savedCount} action(s) on ledger`;
+
+      onRefresh(latestSnap);
+      onClearDrafts();
+      setSavedBanner(summaryMsg);
+      onNotify(summaryMsg);
+    } catch (err: any) {
+      onNotify(err.message, true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSend = async (textOverride?: string, autoExecute = false, viaVoice = false) => {
     const q = (textOverride ?? prompt).trim();
     if (!q) return;
     setSavedBanner(null);
     if (!textOverride) setPrompt('');
+
+    // Conversational confirmation/cancellation when drafts are pending
+    if (pendingDrafts.length > 0) {
+      if (/^(?:yes|yeah|yep|confirm|save(?:\s+it)?|do\s+it|proceed|ok|okay)$/i.test(q)) {
+        await handleConfirmAll();
+        return;
+      }
+      if (/^(?:no|nope|cancel|discard|nevermind|stop)$/i.test(q)) {
+        onClearDrafts();
+        onNotify('Discarded pending drafts');
+        return;
+      }
+    }
+
     await onRunCommand(q, { autoExecute, viaVoice });
   };
 
   const handleMicToggle = () => {
     voice.toggleListening((spoken) => {
-      setPrompt(spoken);
+      setPrompt('');
       handleSend(spoken, voice.handsFree, true);
     });
   };
@@ -190,97 +310,40 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
     onUpdateDrafts((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleConfirmAll = async () => {
-    if (pendingDrafts.length === 0) return;
-    setSaving(true);
-    try {
-      let latestSnap = snapshot;
-      const orderDrafts = pendingDrafts.filter((d) => d.type === 'order');
-      const otherDrafts = pendingDrafts.filter((d) => d.type !== 'order');
-
-      if (orderDrafts.length > 1) {
-        const res = await api.createBatchOrders(orderDrafts);
-        latestSnap = res.snapshot;
-      } else if (orderDrafts.length === 1) {
-        const res = await api.createOrder(orderDrafts[0]);
-        latestSnap = res.snapshot;
-      }
-
-      for (const d of otherDrafts) {
-        if (d.type === 'client_payment') {
-          const res = await api.recordPayment({
-            client_id: d.client_id,
-            client_name: d.client_name,
-            payment_date: d.payment_date || todayIso(),
-            amount: Number(d.amount),
-            method: d.method || 'UPI',
-            mode: d.mode || 'fifo',
-            notes: d.notes || 'Added via agent console',
-          });
-          latestSnap = res.snapshot;
-        } else if (d.type === 'editor_payout') {
-          const res = await api.recordEditorPayout({
-            editor_id: d.editor_id,
-            editor_name: d.editor_name,
-            payout_date: d.payout_date || todayIso(),
-            amount: Number(d.amount),
-            method: d.method || 'UPI',
-            mode: d.mode || 'fifo',
-            notes: d.notes || 'Added via agent console',
-          });
-          latestSnap = res.snapshot;
-        } else if (d.type === 'expense') {
-          const res = await api.recordExpense(d);
-          latestSnap = res.snapshot;
-        } else if (d.type === 'order_update') {
-          const res = await api.updateOrder(d.order_id, d.patch);
-          latestSnap = res.snapshot;
-        } else if (d.type === 'client') {
-          const res = await api.saveClient(d);
-          latestSnap = res.snapshot;
-        } else if (d.type === 'editor') {
-          const res = await api.saveEditor(d);
-          latestSnap = res.snapshot;
-        }
-      }
-
-      const savedCount = pendingDrafts.length;
-      const latestCode = latestSnap.orders[0]?.order_code;
-      const summaryMsg =
-        orderDrafts.length > 0 && latestCode
-          ? `Saved ${orderDrafts.length} order(s) — latest code ${latestCode}`
-          : `Saved ${savedCount} action(s) to ledger`;
-
-      onRefresh(latestSnap);
-      onClearDrafts();
-      setSavedBanner(summaryMsg);
-      onNotify('Saved to ledger');
-      voice.speak(summaryMsg);
-    } catch (err: any) {
-      onNotify(err.message, true);
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
-    <div className="space-y-6">
-      {/* Header & Agent Controls */}
+    <div className="flex flex-col gap-4 pb-8">
+      {/* JARVIS HUD Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-normal leading-[1.15] tracking-[-0.02em] text-[#ededed]">
-            Agency Agent
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-2 w-2 rounded-full bg-[#e5a93c] shadow-[0_0_8px_rgba(229,169,60,0.8)]" />
+            <h1 className="text-[28px] font-normal leading-[1.15] tracking-[-0.02em] text-[#ededed]">
+              JARVIS
+            </h1>
+            <span className="rounded-md border border-[#ededed]/[0.08] bg-[#19191b] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#85858b]">
+              Co-Pilot
+            </span>
+          </div>
           <p className="mt-1.5 text-[13px] text-[#85858b]">
-            Speak or type to create orders, log payments, navigate views, open modals, or send WhatsApp reminders
+            Conversational commands, voice-to-text dictation, and full app control — silent text replies only
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={busy}
+            onClick={() => handleSend('Brief me', true)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 text-xs text-[#ededed] hover:bg-[#232325] disabled:opacity-50"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#e5a93c]" strokeWidth={1.6} />
+            Brief me
+          </button>
+
+          <button
+            type="button"
             onClick={() => voice.setHandsFree(!voice.handsFree)}
-            title="When enabled, voice commands and Ctrl+Enter automatically save complete actions"
+            title="When enabled, clear commands and voice dictations execute automatically"
             className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs ${
               voice.handsFree
                 ? 'border-[#e5a93c]/30 bg-[#e5a93c]/10 text-[#ededed]'
@@ -294,159 +357,27 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
             <span>Auto-run {voice.handsFree ? 'on' : 'off'}</span>
           </button>
 
-          {voice.ttsSupported && (
-            <button
-              type="button"
-              onClick={() =>
-                voice.isSpeaking ? voice.stopSpeaking() : voice.setTtsEnabled(!voice.ttsEnabled)
-              }
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs ${
-                voice.ttsEnabled
-                  ? 'border-[#4cc38a]/30 bg-[#4cc38a]/10 text-[#ededed]'
-                  : 'border-[#ededed]/[0.08] bg-[#19191b] text-[#85858b]'
-              }`}
-            >
-              {voice.ttsEnabled ? (
-                <Volume2 className="h-3.5 w-3.5 text-[#4cc38a]" strokeWidth={1.6} />
-              ) : (
-                <VolumeX className="h-3.5 w-3.5 text-[#85858b]" strokeWidth={1.6} />
-              )}
-              <span>{voice.isSpeaking ? 'Stop speech' : voice.ttsEnabled ? 'Voice replies' : 'Muted'}</span>
-            </button>
-          )}
+          <span
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 text-xs text-[#a1a1a6]"
+            title="Audio speech output is permanently muted"
+          >
+            <VolumeX className="h-3.5 w-3.5 text-[#85858b]" strokeWidth={1.5} />
+            <span>Silent</span>
+          </span>
 
           <span className="rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 py-1.5 font-mono text-[11px] text-[#a1a1a6]">
             {snapshot.settings.ready_providers &&
             snapshot.settings.ready_providers.length > 0 &&
             snapshot.settings.ai_provider !== 'offline'
               ? `${snapshot.settings.ai_provider} · ${snapshot.settings.ready_providers.join(' + ')}`
-              : 'Offline smart agent'}
+              : 'Offline Jarvis'}
           </span>
-        </div>
-      </div>
-
-      {/* Main Voice + Command Console */}
-      <div className="studio-card p-4 sm:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
-          {/* Interactive Mic Trigger */}
-          <button
-            type="button"
-            onClick={handleMicToggle}
-            disabled={!voice.speechSupported}
-            aria-label={voice.isListening ? 'Stop voice listening' : 'Start voice command'}
-            className={`group flex shrink-0 items-center justify-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-medium transition-colors sm:w-44 ${
-              voice.isListening
-                ? 'border-[#e5a93c]/60 bg-[#e5a93c]/15 text-[#ededed]'
-                : 'border-[#ededed]/[0.1] bg-[#141415] text-[#ededed] hover:border-[#ededed]/25 hover:bg-[#1e1e21]'
-            } disabled:cursor-not-allowed disabled:opacity-40`}
-          >
-            {voice.isListening ? (
-              <>
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#e5a93c] opacity-75" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#e5a93c]" />
-                </span>
-                <Square className="h-3.5 w-3.5 fill-current text-[#e5a93c]" />
-                <span>Listening…</span>
-              </>
-            ) : voice.speechSupported ? (
-              <>
-                <Mic className="h-4 w-4 text-[#e5a93c]" strokeWidth={1.75} />
-                <span>Speak command</span>
-              </>
-            ) : (
-              <>
-                <MicOff className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
-                <span>Mic unavailable</span>
-              </>
-            )}
-          </button>
-
-          {/* Textarea Input */}
-          <div className="relative flex-1">
-            <textarea
-              rows={2}
-              value={voice.isListening && voice.interimTranscript ? voice.interimTranscript : prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                  e.preventDefault();
-                  handleSend(undefined, voice.handsFree);
-                } else if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSend(undefined, voice.handsFree);
-                }
-              }}
-              placeholder="Say or type: 'Open unpaid orders', 'Got 30 static ads order for 10k', 'Remind Bloom Care'..."
-              className="h-full min-h-[64px] w-full rounded-xl border border-[#ededed]/[0.08] bg-[#141415] px-3.5 py-2.5 text-[13px] text-[#ededed] placeholder-[#85858b] focus:border-[#ededed]/25 focus:outline-none"
-            />
-          </div>
-        </div>
-
-        {voice.voiceError && (
-          <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-[#e5a93c]/20 bg-[#141415] px-3 py-2 text-xs text-[#e5a93c]">
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
-            <span>{voice.voiceError}</span>
-          </div>
-        )}
-
-        {/* Quick Command Categories & Action Buttons */}
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[#ededed]/[0.06] pt-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {PROMPT_GROUPS.map((g, idx) => (
-              <button
-                key={g.group}
-                type="button"
-                onClick={() => setActivePresetGroup(idx)}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${
-                  activePresetGroup === idx
-                    ? 'bg-[#232325] text-[#ededed]'
-                    : 'text-[#85858b] hover:text-[#ededed]'
-                }`}
-              >
-                {g.group}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              disabled={busy || !prompt.trim()}
-              onClick={() => handleSend(undefined, false)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs font-normal text-[#ededed] hover:bg-[#2a2a2d] disabled:opacity-50"
-            >
-              <Terminal className="h-3.5 w-3.5 text-[#85858b]" strokeWidth={1.5} />
-              {busy ? 'Running' : 'Preview'}
-            </button>
-            <button
-              disabled={busy || !prompt.trim()}
-              onClick={() => handleSend(undefined, true)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#ededed] px-3.5 text-xs font-medium text-[#0f0f10] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-white disabled:opacity-50"
-            >
-              <Zap className="h-3.5 w-3.5 text-[#0f0f10]" strokeWidth={1.75} />
-              Run &amp; save
-            </button>
-          </div>
-        </div>
-
-        {/* Preset Suggestion Pills */}
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {PROMPT_GROUPS[activePresetGroup].items.map((ex, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => handleSend(ex, voice.handsFree)}
-              className="rounded-md border border-[#ededed]/[0.06] bg-[#141415] px-2.5 py-1 text-xs text-[#a1a1a6] hover:border-[#ededed]/20 hover:text-[#ededed]"
-            >
-              {ex}
-            </button>
-          ))}
         </div>
       </div>
 
       {/* Confirmation Banner */}
       {savedBanner && (
-        <div className="flex items-center justify-between rounded-xl border border-[#ededed]/[0.08] bg-[#19191b] px-4 py-3 text-xs text-[#ededed]">
+        <div className="flex items-center justify-between rounded-xl border border-[#4cc38a]/25 bg-[#19191b] px-4 py-2.5 text-xs text-[#ededed]">
           <div className="flex items-center gap-2">
             <Check className="h-4 w-4 text-[#4cc38a]" strokeWidth={1.5} />
             <span>{savedBanner}</span>
@@ -457,9 +388,147 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         </div>
       )}
 
-      {/* Pending Confirmation Drafts (Interactive Review / Missing Fields) */}
+      {/* Chronological Conversation Thread */}
+      <div className="studio-card flex min-h-[320px] max-h-[54vh] flex-col overflow-hidden rounded-2xl">
+        <div className="flex items-center justify-between border-b border-[#ededed]/[0.06] px-4 py-2.5">
+          <div className="flex items-center gap-2 font-mono text-[11px] text-[#85858b]">
+            <span>SESSION THREAD</span>
+            {chronologicalLog.length > 0 && (
+              <span className="rounded bg-[#232325] px-1.5 py-0.5 text-[#a1a1a6]">
+                {chronologicalLog.length}
+              </span>
+            )}
+          </div>
+          {chronologicalLog.length > 0 && (
+            <button
+              type="button"
+              onClick={onClearLog}
+              className="inline-flex items-center gap-1 text-xs text-[#85858b] hover:text-[#ededed]"
+            >
+              <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
+              Clear thread
+            </button>
+          )}
+        </div>
+
+        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          {chronologicalLog.length === 0 ? (
+            <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-3 text-center">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#e5a93c]/25 bg-[#e5a93c]/10">
+                <Sparkles className="h-4 w-4 text-[#e5a93c]" strokeWidth={1.75} />
+              </div>
+              <div>
+                <div className="text-sm font-medium text-[#ededed]">JARVIS online</div>
+                <p className="mt-1 max-w-md text-xs text-[#85858b]">
+                  Dictate with the mic or type any order, update, delete, payment, reminder, or follow-up question. Replies appear here silently as text.
+                </p>
+              </div>
+              <div className="mt-1 flex flex-wrap justify-center gap-1.5">
+                {['Brief me', 'Who owes me money?', 'Show unpaid orders', 'What can you do?'].map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => handleSend(q, voice.handsFree)}
+                    className="rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 py-1.5 text-xs text-[#a1a1a6] hover:border-[#e5a93c]/40 hover:text-[#ededed]"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            chronologicalLog.map((item) =>
+              item.role === 'user' ? (
+                <div key={item.id} className="flex justify-end">
+                  <div className="max-w-[85%] rounded-2xl rounded-br-sm border border-[#ededed]/[0.08] bg-[#232325] px-3.5 py-2.5 text-[13px] text-[#ededed]">
+                    <div className="flex items-center justify-end gap-1.5 text-[10px] text-[#85858b]">
+                      {item.viaVoice && <Mic className="h-2.5 w-2.5 text-[#e5a93c]" strokeWidth={1.75} />}
+                      <span>You · {item.timestamp}</span>
+                    </div>
+                    <div className="mt-1 whitespace-pre-line leading-relaxed">{item.text}</div>
+                  </div>
+                </div>
+              ) : (
+                <div key={item.id} className="flex justify-start">
+                  <div className="max-w-[92%] rounded-2xl rounded-bl-sm border border-[#ededed]/[0.08] bg-[#141415] px-4 py-3 text-xs">
+                    <div className="flex items-center justify-between gap-4 text-[10px] text-[#85858b]">
+                      <span className="inline-flex items-center gap-1.5 font-mono uppercase tracking-wider text-[#e5a93c]">
+                        <Sparkles className="h-3 w-3" strokeWidth={1.75} />
+                        JARVIS {item.mode ? `· ${item.mode}` : ''}
+                      </span>
+                      <span className="font-mono tabular-nums">{item.timestamp}</span>
+                    </div>
+
+                    <div className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-[#ededed]">
+                      {renderFormattedText(item.text)}
+                    </div>
+
+                    {item.actions && item.actions.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        {item.actions.map((act, idx) =>
+                          act.type === 'whatsapp_reminder' ? (
+                            <div key={idx} className="flex flex-wrap items-center gap-2">
+                              <a
+                                href={act.waUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[#4cc38a]/15 px-2.5 text-[11px] font-medium text-[#4cc38a] hover:bg-[#4cc38a]/25"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                Send WhatsApp to {act.client_name}
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(act.message);
+                                  onNotify('Copied reminder text');
+                                }}
+                                className="inline-flex h-7 items-center gap-1 rounded-md border border-[#ededed]/[0.08] bg-[#19191b] px-2 text-[11px] text-[#a1a1a6] hover:text-[#ededed]"
+                              >
+                                <Copy className="h-3 w-3" />
+                                Copy text
+                              </button>
+                            </div>
+                          ) : (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center gap-1 rounded-md border border-[#4cc38a]/25 bg-[#4cc38a]/10 px-2 py-0.5 text-[11px] text-[#4cc38a]"
+                            >
+                              <Check className="h-3 w-3" />
+                              {formatActionChipLabel(act)}
+                            </span>
+                          )
+                        )}
+                      </div>
+                    )}
+
+                    {item.autoExecuted && (
+                      <div className="mt-2 inline-flex items-center gap-1 text-[11px] text-[#4cc38a]">
+                        <Check className="h-3 w-3" />
+                        Auto-executed on ledger
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            )
+          )}
+
+          {busy && (
+            <div className="flex justify-start">
+              <div className="inline-flex items-center gap-2 rounded-xl border border-[#ededed]/[0.08] bg-[#141415] px-3.5 py-2 text-xs text-[#a1a1a6]">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#e5a93c]" />
+                JARVIS processing…
+              </div>
+            </div>
+          )}
+          <div ref={threadEndRef} />
+        </div>
+      </div>
+
+      {/* Pending Confirmation Drafts */}
       {pendingDrafts.length > 0 && (
-        <div className="studio-card space-y-4 p-5">
+        <div className="studio-card space-y-4 rounded-2xl p-5">
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm font-medium text-[#ededed]">
@@ -469,7 +538,9 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                 <div className="mt-1 text-xs text-[#e5a93c]">{lastResponse.warnings[0]}</div>
               )}
             </div>
-            <span className="font-mono text-[11px] text-[#85858b]">{lastResponse?.mode || 'agent'}</span>
+            <span className="font-mono text-[11px] text-[#85858b]">
+              Reply "yes" to confirm or edit fields
+            </span>
           </div>
 
           <div className="space-y-3">
@@ -480,7 +551,11 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs text-[#e5a93c]">
+                    <span
+                      className={`font-mono text-xs ${
+                        d.type === 'order_delete' ? 'text-[#e5484d]' : 'text-[#e5a93c]'
+                      }`}
+                    >
                       Draft · {d.type.replace('_', ' ')}
                     </span>
                     {d.type === 'order' && d.quantity > 1 && d.amount > 0 && (
@@ -688,62 +763,60 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                 )}
 
                 {d.type === 'client_payment' && (
-                  <div className="space-y-2.5">
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
-                      <div>
-                        <label className="mb-1 block text-[#a1a1a6]">Client</label>
-                        <select
-                          value={d.client_id ?? ''}
-                          onChange={(e) => {
-                            const cl = snapshot.clients.find(
-                              (c) => c.id === Number(e.target.value)
-                            );
-                            updateDraft(idx, {
-                              client_id: cl?.id ?? null,
-                              client_name: cl?.name ?? '',
-                            });
-                          }}
-                          className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 text-[#ededed]"
-                        >
-                          <option value="">Select client</option>
-                          {snapshot.clients.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name} (Due {formatINR(c.outstanding_due)})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[#a1a1a6]">Amount (₹)</label>
-                        <input
-                          type="number"
-                          value={d.amount || 0}
-                          onChange={(e) => updateDraft(idx, { amount: Number(e.target.value) })}
-                          className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 text-[#ededed]"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[#a1a1a6]">Date</label>
-                        <input
-                          type="date"
-                          value={d.payment_date || todayIso()}
-                          onChange={(e) => updateDraft(idx, { payment_date: e.target.value })}
-                          className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 text-[#ededed]"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[#a1a1a6]">Method</label>
-                        <select
-                          value={d.method || 'UPI'}
-                          onChange={(e) => updateDraft(idx, { method: e.target.value })}
-                          className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 text-[#ededed]"
-                        >
-                          <option value="UPI">UPI</option>
-                          <option value="Bank Transfer">Bank transfer</option>
-                          <option value="Cash">Cash</option>
-                          <option value="Card">Card</option>
-                        </select>
-                      </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+                    <div>
+                      <label className="mb-1 block text-[#a1a1a6]">Client</label>
+                      <select
+                        value={d.client_id ?? ''}
+                        onChange={(e) => {
+                          const cl = snapshot.clients.find(
+                            (c) => c.id === Number(e.target.value)
+                          );
+                          updateDraft(idx, {
+                            client_id: cl?.id ?? null,
+                            client_name: cl?.name ?? '',
+                          });
+                        }}
+                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 text-[#ededed]"
+                      >
+                        <option value="">Select client</option>
+                        {snapshot.clients.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} (Due {formatINR(c.outstanding_due)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[#a1a1a6]">Amount (₹)</label>
+                      <input
+                        type="number"
+                        value={d.amount || 0}
+                        onChange={(e) => updateDraft(idx, { amount: Number(e.target.value) })}
+                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 text-[#ededed]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[#a1a1a6]">Date</label>
+                      <input
+                        type="date"
+                        value={d.payment_date || todayIso()}
+                        onChange={(e) => updateDraft(idx, { payment_date: e.target.value })}
+                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 text-[#ededed]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[#a1a1a6]">Method</label>
+                      <select
+                        value={d.method || 'UPI'}
+                        onChange={(e) => updateDraft(idx, { method: e.target.value })}
+                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 text-[#ededed]"
+                      >
+                        <option value="UPI">UPI</option>
+                        <option value="Bank Transfer">Bank transfer</option>
+                        <option value="Cash">Cash</option>
+                        <option value="Card">Card</option>
+                      </select>
                     </div>
                   </div>
                 )}
@@ -858,6 +931,27 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                   </div>
                 )}
 
+                {d.type === 'order_delete' && (
+                  <div className="space-y-2 text-[#ededed]">
+                    <div>
+                      Delete <span className="font-mono text-[#e5484d]">{d.order_code}</span> ({d.client_name} · {d.title})
+                    </div>
+                    {d.has_allocations && (
+                      <label className="flex items-center gap-2 text-xs text-[#a1a1a6]">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(d.removeExclusivePayments)}
+                          onChange={(e) =>
+                            updateDraft(idx, { removeExclusivePayments: e.target.checked })
+                          }
+                          className="accent-[#e5484d]"
+                        />
+                        Also delete linked payments/payouts made strictly for {d.order_code}
+                      </label>
+                    )}
+                  </div>
+                )}
+
                 {d.type === 'client' && (
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     <div>
@@ -950,130 +1044,127 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#ededed] px-4 text-xs font-medium text-[#0f0f10] hover:bg-white"
             >
               <Check className="h-4 w-4" strokeWidth={1.75} />
-              {saving ? 'Saving' : `Confirm & save (${pendingDrafts.length})`}
+              {saving ? 'Executing' : `Confirm (${pendingDrafts.length})`}
             </button>
           </div>
         </div>
       )}
 
-      {/* Agent Session Log */}
-      <div className="studio-card p-5">
-        <div className="flex items-center justify-between pb-3">
-          <div className="text-sm font-medium text-[#ededed]">Agent activity log</div>
-          {sessionLog.length > 0 && (
-            <button
-              type="button"
-              onClick={onClearLog}
-              className="inline-flex items-center gap-1 text-xs text-[#85858b] hover:text-[#ededed]"
-            >
-              <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
-              Clear log
-            </button>
-          )}
-        </div>
-
-        {sessionLog.length === 0 ? (
-          <div className="rounded-xl border border-[#ededed]/[0.06] bg-[#141415] px-4 py-8 text-center text-xs text-[#85858b]">
-            Tap <strong className="font-medium text-[#ededed]">Speak command</strong> above or click the{' '}
-            <strong className="font-medium text-[#ededed]">Voice</strong> button in the header from any page to control EditDesk hands-free.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {sessionLog.map((item) => (
-              <div
-                key={item.id}
-                className={`rounded-xl border p-3.5 text-xs ${
-                  item.role === 'user'
-                    ? 'border-[#ededed]/[0.06] bg-[#141415]'
-                    : 'border-[#ededed]/[0.08] bg-[#1b1b1e]'
+      {/* Pinned Bottom JARVIS Command & Dictation Composer */}
+      <div className="studio-card rounded-2xl p-4">
+        {/* Preset Category Tabs & Chips */}
+        <div className="mb-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {PROMPT_GROUPS.map((g, idx) => (
+              <button
+                key={g.group}
+                type="button"
+                onClick={() => setActivePresetGroup(idx)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${
+                  activePresetGroup === idx
+                    ? 'bg-[#232325] text-[#ededed]'
+                    : 'text-[#85858b] hover:text-[#ededed]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#85858b]">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[#a1a1a6]">
-                    {item.role === 'user' ? (
-                      <>
-                        {item.viaVoice ? (
-                          <Mic className="h-3 w-3 text-[#e5a93c]" strokeWidth={1.6} />
-                        ) : (
-                          <Terminal className="h-3 w-3 text-[#85858b]" strokeWidth={1.5} />
-                        )}
-                        You
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="h-3 w-3 text-[#4cc38a]" strokeWidth={1.6} />
-                        Agent {item.mode ? `· ${item.mode}` : ''}
-                      </>
-                    )}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {item.role === 'assistant' && voice.ttsSupported && (
-                      <button
-                        type="button"
-                        onClick={() => voice.speak(item.spokenText || item.text, true)}
-                        className="inline-flex items-center gap-1 text-[#85858b] hover:text-[#ededed]"
-                        aria-label="Speak response"
-                      >
-                        <Volume2 className="h-3 w-3" strokeWidth={1.5} />
-                        Play
-                      </button>
-                    )}
-                    <span className="font-mono tabular-nums">{item.timestamp}</span>
-                  </div>
-                </div>
-
-                <div className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-[#ededed]">
-                  {renderFormattedText(item.text)}
-                </div>
-
-                {/* Executed Action Badges & WhatsApp Quick Launch */}
-                {item.actions && item.actions.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                    {item.actions.map((act, idx) =>
-                      act.type === 'whatsapp_reminder' ? (
-                        <div key={idx} className="flex flex-wrap items-center gap-2">
-                          <a
-                            href={act.waUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[#4cc38a]/15 px-2.5 text-[11px] font-medium text-[#4cc38a] hover:bg-[#4cc38a]/25"
-                          >
-                            <ExternalLink className="h-3 w-3" />
-                            Send WhatsApp to {act.client_name}
-                          </a>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(act.message);
-                              onNotify('Copied reminder text');
-                            }}
-                            className="inline-flex h-7 items-center gap-1 rounded-md border border-[#ededed]/[0.08] bg-[#141415] px-2 text-[11px] text-[#a1a1a6] hover:text-[#ededed]"
-                          >
-                            <Copy className="h-3 w-3" />
-                            Copy text
-                          </button>
-                        </div>
-                      ) : (
-                        <span
-                          key={idx}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#4cc38a]/25 bg-[#4cc38a]/10 px-2 py-0.5 text-[11px] text-[#4cc38a]"
-                        >
-                          <Check className="h-3 w-3" />
-                          {formatActionChipLabel(act)}
-                        </span>
-                      )
-                    )}
-                  </div>
-                )}
-
-                {item.autoExecuted && (
-                  <div className="mt-2 inline-flex items-center gap-1 text-[11px] text-[#4cc38a]">
-                    <Check className="h-3 w-3" />
-                    Auto-saved to ledger
-                  </div>
-                )}
-              </div>
+                {g.group}
+              </button>
             ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {PROMPT_GROUPS[activePresetGroup].items.map((ex, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => handleSend(ex, voice.handsFree)}
+                className="rounded-md border border-[#ededed]/[0.06] bg-[#141415] px-2.5 py-1 text-xs text-[#a1a1a6] hover:border-[#ededed]/20 hover:text-[#ededed]"
+              >
+                {ex}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Input Row */}
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
+          <button
+            type="button"
+            onClick={handleMicToggle}
+            disabled={!voice.speechSupported}
+            aria-label={voice.isListening ? 'Stop voice dictation' : 'Start voice dictation'}
+            className={`flex shrink-0 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium transition-colors sm:w-36 ${
+              voice.isListening
+                ? 'border-[#e5a93c]/60 bg-[#e5a93c]/15 text-[#ededed]'
+                : 'border-[#ededed]/[0.1] bg-[#141415] text-[#ededed] hover:border-[#ededed]/25 hover:bg-[#1e1e21]'
+            } disabled:cursor-not-allowed disabled:opacity-40`}
+          >
+            {voice.isListening ? (
+              <>
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#e5a93c] opacity-75" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#e5a93c]" />
+                </span>
+                <Square className="h-3.5 w-3.5 fill-current text-[#e5a93c]" />
+                <span>Listening…</span>
+              </>
+            ) : voice.speechSupported ? (
+              <>
+                <Mic className="h-4 w-4 text-[#e5a93c]" strokeWidth={1.75} />
+                <span>Dictate</span>
+              </>
+            ) : (
+              <>
+                <MicOff className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
+                <span>No mic</span>
+              </>
+            )}
+          </button>
+
+          <div className="relative flex-1">
+            <textarea
+              ref={inputRef}
+              rows={2}
+              value={voice.isListening && voice.interimTranscript ? voice.interimTranscript : prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSend(undefined, true);
+                } else if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend(undefined, voice.handsFree);
+                }
+              }}
+              placeholder="Talk to JARVIS: 'Brief me', 'Bloom Care ordered 2 shorts for 1.5k', 'Mark last order delivered', 'Remind them'..."
+              className="h-full min-h-[56px] w-full rounded-xl border border-[#ededed]/[0.08] bg-[#141415] px-3.5 py-2.5 text-[13px] text-[#ededed] placeholder-[#85858b] focus:border-[#ededed]/25 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              disabled={busy || !prompt.trim()}
+              onClick={() => handleSend(undefined, false)}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs font-normal text-[#ededed] hover:bg-[#2a2a2d] disabled:opacity-45"
+            >
+              <Terminal className="h-3.5 w-3.5 text-[#85858b]" strokeWidth={1.5} />
+              Draft
+            </button>
+            <button
+              type="button"
+              disabled={busy || !prompt.trim()}
+              onClick={() => handleSend(undefined, true)}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#ededed] px-4 text-xs font-medium text-[#0f0f10] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-white disabled:opacity-45"
+            >
+              <Send className="h-3.5 w-3.5 text-[#0f0f10]" strokeWidth={1.75} />
+              Send
+            </button>
+          </div>
+        </div>
+
+        {voice.voiceError && (
+          <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-[#e5a93c]/20 bg-[#141415] px-3 py-2 text-xs text-[#e5a93c]">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+            <span>{voice.voiceError}</span>
           </div>
         )}
       </div>

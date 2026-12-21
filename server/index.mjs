@@ -326,6 +326,7 @@ export function createApp({ dbPath, distDir } = {}) {
     const result = await handleApiRequest({
       method: req.method,
       pathname: req.path,
+      query: req.query || {},
       headers: req.headers,
       body: isBinary ? {} : req.body || {},
       rawBody: isBinary ? req.body : null,

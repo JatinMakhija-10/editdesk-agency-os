@@ -6,6 +6,7 @@ import {
   MessageSquare,
   Plus,
   Search,
+  Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -50,6 +51,18 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
       onRefresh(res.snapshot);
       setEditingClient(null);
       onNotify('Client saved');
+    } catch (err: any) {
+      onNotify(err.message, true);
+    }
+  };
+
+  const handleDeleteClient = async (id: number) => {
+    try {
+      const res = await api.deleteClient(id);
+      onRefresh(res.snapshot);
+      setEditingClient(null);
+      setSelectedClient(null);
+      onNotify('Client deleted');
     } catch (err: any) {
       onNotify(err.message, true);
     }
@@ -443,20 +456,34 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-[#ededed]/[0.08] pt-3">
-              <button
-                type="button"
-                onClick={() => setEditingClient(null)}
-                className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3.5 text-xs text-[#ededed]"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="h-9 rounded-lg bg-[#ededed] px-4 text-xs font-medium text-[#0f0f10] hover:bg-white"
-              >
-                Save client
-              </button>
+            <div className="flex items-center justify-between gap-2 border-t border-[#ededed]/[0.08] pt-3">
+              {editingClient.id ? (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteClient(editingClient.id!)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#e5484d] hover:bg-[#2a2a2d]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Delete
+                </button>
+              ) : (
+                <div />
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingClient(null)}
+                  className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3.5 text-xs text-[#ededed]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="h-9 rounded-lg bg-[#ededed] px-4 text-xs font-medium text-[#0f0f10] hover:bg-white"
+                >
+                  Save client
+                </button>
+              </div>
             </div>
           </form>
         </div>

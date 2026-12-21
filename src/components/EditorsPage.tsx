@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Edit3, Plus, Wallet, X } from 'lucide-react';
+import { Edit3, Plus, Trash2, Wallet, X } from 'lucide-react';
 import { api, formatINR } from '../api';
 import type { Editor, Order, WorkspaceSnapshot } from '../types';
 
@@ -35,6 +35,18 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
       onRefresh(res.snapshot);
       setEditingEditor(null);
       onNotify('Editor saved');
+    } catch (err: any) {
+      onNotify(err.message, true);
+    }
+  };
+
+  const handleDeleteEditor = async (id: number) => {
+    try {
+      const res = await api.deleteEditor(id);
+      onRefresh(res.snapshot);
+      setEditingEditor(null);
+      setSelectedEditor(null);
+      onNotify('Editor deleted');
     } catch (err: any) {
       onNotify(err.message, true);
     }
@@ -370,20 +382,34 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
               />
               Owner or self-completed work (defaults cost to ₹0)
             </label>
-            <div className="flex justify-end gap-2 border-t border-[#ededed]/[0.08] pt-3">
-              <button
-                type="button"
-                onClick={() => setEditingEditor(null)}
-                className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3.5 text-xs text-[#ededed]"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="h-9 rounded-lg bg-[#ededed] px-4 text-xs font-medium text-[#0f0f10] hover:bg-white"
-              >
-                Save editor
-              </button>
+            <div className="flex items-center justify-between gap-2 border-t border-[#ededed]/[0.08] pt-3">
+              {editingEditor.id ? (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteEditor(editingEditor.id!)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#e5484d] hover:bg-[#2a2a2d]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Delete
+                </button>
+              ) : (
+                <div />
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingEditor(null)}
+                  className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3.5 text-xs text-[#ededed]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="h-9 rounded-lg bg-[#ededed] px-4 text-xs font-medium text-[#0f0f10] hover:bg-white"
+                >
+                  Save editor
+                </button>
+              </div>
             </div>
           </form>
         </div>

@@ -64,7 +64,7 @@ export function createNetlifyHandler({ storeOverride = null } = {}) {
     }
 
     if (req.method === 'GET' && pathname === '/api/events') {
-      return new Response(JSON.stringify({ sseSupported: false }), {
+      return new Response(null, {
         status: 204,
         headers: { 'Cache-Control': 'no-store' },
       });
@@ -167,6 +167,7 @@ export function createNetlifyHandler({ storeOverride = null } = {}) {
       const result = await handleApiRequest({
         method: req.method,
         pathname,
+        query: Object.fromEntries(url.searchParams),
         headers,
         body,
         rawBody,

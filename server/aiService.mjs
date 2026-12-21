@@ -101,7 +101,7 @@ function detectMethod(text) {
 }
 
 function findMatchingClient(clients, text) {
-  const lower = text.toLowerCase();
+  const lower = String(text || '').toLowerCase();
   // Sort longest match first so "Nova Fitness" beats "Nova Fit"
   const candidates = [];
   for (const c of clients) {
@@ -119,6 +119,90 @@ function findMatchingClient(clients, text) {
     }
   }
   return null;
+}
+
+function resolveConversationContext(snapshot, history = []) {
+  if (!Array.isArray(history) || history.length === 0) {
+    return { client: null, editor: null, order: null };
+  }
+  let client = null;
+  let editor = null;
+  let order = null;
+  // Walk newest-to-oldest so latest referenced entity wins
+  for (let i = history.length - 1; i >= 0; i--) {
+    const txt = String(history[i]?.text || '');
+    if (!txt) continue;
+    if (!order) {
+      const m = txt.match(/\b(SYN\d{4}|IMP\d+)\b/i);
+      if (m) {
+        order =
+          snapshot.orders.find((o) => o.order_code.toUpperCase() === m[1].toUpperCase()) || null;
+      }
+    }
+    if (!client) client = findMatchingClient(snapshot.clients, txt);
+    if (!editor) editor = findMatchingEditor(snapshot.editors, txt);
+    if (client && editor && order) break;
+  }
+  if (!client && order) {
+    client = snapshot.clients.find((c) => c.id === order.client_id) || null;
+  }
+  if (!editor && order?.editor_id) {
+    editor = snapshot.editors.find((e) => e.id === order.editor_id) || null;
+  }
+  return { client, editor, order };
+}
+
+function buildJarvisBriefing(snapshot) {
+  const k = snapshot.kpis;
+  const a = snapshot.analytics || {};
+  const att = snapshot.attention || {};
+  const urgentItems = [];
+  if (att.unassigned?.length) {
+    urgentItems.push(`${att.unassigned.length} unassigned (${att.unassigned.slice(0, 3).map((o) => o.order_code).join(', ')})`);
+  }
+  if (att.overdueProduction?.length) {
+    urgentItems.push(`${att.overdueProduction.length} overdue deadline(s)`);
+  }
+  if (att.overdueInvoices?.length) {
+    urgentItems.push(`${att.overdueInvoices.length} overdue invoice(s)`);
+  }
+  if (att.needsReview?.length) {
+    urgentItems.push(`${att.needsReview.length} rate pending/review`);
+  }
+  const topClient = a.top_clients?.[0];
+  const lines = [
+    `**JARVIS Briefing — ${snapshot.settings?.agency_name || 'SYN Studio'} (${k.today})**`,
+    `• **Pipeline:** ${k.active_orders} active / ${k.total_orders} total orders (${a.delivery_rate_pct ?? 0}% delivered)`,
+    `• **Cashflow:** Collected **${formatINR(k.total_collected)}** of ${formatINR(k.total_billed)} (${a.collection_rate_pct ?? 0}%) · Receivable **${formatINR(k.total_receivable)}**`,
+    `• **Profit & Team:** Gross profit **${formatINR(k.gross_project_profit)}** (${k.gross_margin_pct}%) · Editor payouts due **${formatINR(k.total_editor_due)}**`,
+    topClient ? `• **Top Client:** ${topClient.name} (${formatINR(topClient.billed)} billed)` : null,
+    `• **Attention Queue:** ${urgentItems.length > 0 ? urgentItems.join(' · ') : 'All clear — zero blockers'}`,
+  ].filter(Boolean);
+  return finalizeResponse({
+    intent: 'answer',
+    answer: lines.join('\n'),
+    drafts: [],
+    warnings: [],
+    mode: 'jarvis',
+  });
+}
+
+function buildJarvisHelp() {
+  return finalizeResponse({
+    intent: 'answer',
+    answer: [
+      '**JARVIS Command Capabilities**',
+      '• **Orders:** "Bloom Care needs 2 shorts on skincare, assign to Rohan" · "Got 30 static ads for 10k"',
+      '• **Update / Delete:** "Mark SYN0001 delivered" · "Assign last order to Kabir for 400" · "Delete SYN0002"',
+      '• **Payments & Payouts:** "Bloom Care sent 5k UPI" · "Paid Rohan 1750" · "Spent 1200 on Adobe"',
+      '• **WhatsApp Reminders:** "Remind Bloom Care" · "Send reminder for SYN0001"',
+      '• **App Control:** "Open board" · "Show unpaid orders" · "Open settings" · "Export CSV"',
+      '• **Briefings & Follow-ups:** "Brief me" · "Who owes me money?" · then follow up with "Remind them" or "Open their orders"',
+    ].join('\n'),
+    drafts: [],
+    warnings: [],
+    mode: 'jarvis',
+  });
 }
 
 function findMatchingEditor(editors, text) {
@@ -378,6 +462,17 @@ function answerQuestion(snapshot, text) {
 }
 
 function detectAppControlCommand(db, snapshot, trimmed, lower, matchedClient, matchedEditor, amount) {
+  if (
+    /^(?:hey\s+)?jarvis\b[!.?]*$/i.test(trimmed) ||
+    /^(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|yo)\b(?:[,\s]+jarvis)?[!.?]*$/i.test(trimmed) ||
+    /\b(?:brief\s+me|daily\s+briefing|briefing|sitrep|status\s+report|rundown|how\s+are\s+we\s+doing|what'?s\s+(?:new|the\s+status|up))\b/i.test(lower)
+  ) {
+    return buildJarvisBriefing(snapshot);
+  }
+  if (/^(?:help|commands|what\s+can\s+you\s+do\??|jarvis\s+help)$/i.test(trimmed)) {
+    return buildJarvisHelp();
+  }
+
   const codeMatch = trimmed.match(/\b(SYN\d{4})\b/i);
   const matchedOrder = codeMatch
     ? snapshot.orders.find((o) => o.order_code.toUpperCase() === codeMatch[1].toUpperCase())
@@ -608,11 +703,11 @@ function detectAppControlCommand(db, snapshot, trimmed, lower, matchedClient, ma
   return null;
 }
 
-export function parseOfflineCommand(db, text) {
-  return finalizeResponse(parseOfflineCommandCore(db, text));
+export function parseOfflineCommand(db, text, history = []) {
+  return finalizeResponse(parseOfflineCommandCore(db, text, history));
 }
 
-function parseOfflineCommandCore(db, text) {
+function parseOfflineCommandCore(db, text, history = []) {
   const snapshot = getWorkspaceSnapshot(db);
   const today = snapshot.kpis.today;
   const trimmed = String(text || '').trim();
@@ -622,8 +717,13 @@ function parseOfflineCommandCore(db, text) {
     throw new Error('Please enter a command or question');
   }
 
-  const matchedClient = findMatchingClient(snapshot.clients, trimmed);
-  const matchedEditor = findMatchingEditor(snapshot.editors, trimmed);
+  const ctx = resolveConversationContext(snapshot, history);
+  const usesClientPronoun = /\b(them|they|their|that\s+client|same\s+client)\b/i.test(lower);
+  const usesEditorPronoun = /\b(him|her|his|that\s+editor|same\s+editor)\b/i.test(lower);
+  const usesOrderPronoun = /\b(it|that\s+order|this\s+order|last\s+order|latest\s+order)\b/i.test(lower);
+
+  const matchedClient = findMatchingClient(snapshot.clients, trimmed) || (usesClientPronoun ? ctx.client : null);
+  const matchedEditor = findMatchingEditor(snapshot.editors, trimmed) || (usesEditorPronoun ? ctx.editor : null);
   const amount = parseAmountToken(trimmed);
   const parsedDate = detectDateFromText(trimmed, today) || today;
   const method = detectMethod(trimmed);
@@ -701,49 +801,90 @@ function parseOfflineCommandCore(db, text) {
     trimmed.endsWith('?') ||
     /^(how|what|who|which|show|list|compare|tell me|give me|summary|status)\b/i.test(trimmed);
   if (isQuestion) {
-    return answerQuestion(snapshot, trimmed);
+    return answerQuestion(
+      snapshot,
+      matchedClient && usesClientPronoun ? `${trimmed} ${matchedClient.name}` : matchedEditor && usesEditorPronoun ? `${trimmed} ${matchedEditor.name}` : trimmed
+    );
   }
 
-  // 2. Order update if explicit SYN code mentioned
-  const codeMatch = trimmed.match(/\b(SYN\d{4})\b/i);
-  if (codeMatch) {
-    const code = codeMatch[1].toUpperCase();
-    const order = snapshot.orders.find((o) => o.order_code.toUpperCase() === code);
-    if (order) {
-      const patch = {};
-      if (matchedEditor) {
-        patch.editor_id = matchedEditor.id;
-        patch.editor_name = matchedEditor.name;
-      }
-      if (amount !== null) {
-        if (/\b(editor|cost|fee|payout)\b/.test(lower) && matchedEditor) {
-          patch.editor_cost = amount;
-        } else if (/\b(paid|received|client)\b/.test(lower) && !matchedEditor) {
-          patch.amount = amount;
-        } else if (matchedEditor && !/\b(client|amount|price|bill)\b/.test(lower)) {
-          patch.editor_cost = amount;
-        } else {
-          patch.amount = amount;
-        }
-      }
-      if (/\bdelivered\b/.test(lower)) patch.production_status = 'Delivered';
-      else if (/\bediting\b/.test(lower)) patch.production_status = 'Editing';
-      else if (/\binternal review\b/.test(lower)) patch.production_status = 'Internal review';
-      else if (/\bclient review\b/.test(lower)) patch.production_status = 'Client review';
-      else if (/\bapproved\b/.test(lower)) patch.production_status = 'Approved';
-      else if (/\brevision|revisions\b/.test(lower)) patch.production_status = 'Revisions';
-      if (/\bsubmitted\b/.test(lower)) patch.editor_work_submitted = true;
-      patch.needs_review = false;
+  // 2. Order delete or update if SYN code, IMP code, "last/latest order", or contextual order referenced
+  const codeMatch = trimmed.match(/\b(SYN\d{4}|IMP\d+)\b/i);
+  const targetOrder = codeMatch
+    ? snapshot.orders.find((o) => o.order_code.toUpperCase() === codeMatch[1].toUpperCase())
+    : /\b(last|latest)\s+order\b/i.test(lower)
+    ? snapshot.orders[0] || null
+    : usesOrderPronoun
+    ? ctx.order
+    : null;
 
+  if (targetOrder && /\b(delete|remove|cancel\s+order|purge)\b/i.test(lower)) {
+    const hasAllocations = targetOrder.allocated_paid > 0 || targetOrder.editor_allocated > 0;
+    const warnings = [];
+    if (hasAllocations) {
+      warnings.push(
+        `${targetOrder.order_code} has allocated payments/payouts (Client ₹${targetOrder.allocated_paid}, Editor ₹${targetOrder.editor_allocated}). Confirm how to handle allocations.`
+      );
+    }
+    return {
+      intent: 'order_delete',
+      answer: hasAllocations
+        ? `Ready to delete **${targetOrder.order_code}** (${targetOrder.client_name} · ${targetOrder.title}). Choose whether to also delete linked payments.`
+        : `Prepared deletion for **${targetOrder.order_code}** (${targetOrder.client_name} · ${targetOrder.title}).`,
+      drafts: [
+        {
+          type: 'order_delete',
+          order_id: targetOrder.id,
+          order_code: targetOrder.order_code,
+          client_name: targetOrder.client_name,
+          title: targetOrder.title,
+          has_allocations: hasAllocations,
+          allocated_paid: targetOrder.allocated_paid,
+          editor_allocated: targetOrder.editor_allocated,
+          removeExclusivePayments: true,
+        },
+      ],
+      warnings,
+      mode: 'offline',
+    };
+  }
+
+  if (targetOrder && (codeMatch || /\b(mark|set|assign|change|update|move|delivered|editing|approved|submitted|review|revisions?)\b/i.test(lower))) {
+    const patch = {};
+    if (matchedEditor) {
+      patch.editor_id = matchedEditor.id;
+      patch.editor_name = matchedEditor.name;
+    }
+    if (amount !== null) {
+      if (/\b(editor|cost|fee|payout)\b/.test(lower) && matchedEditor) {
+        patch.editor_cost = amount;
+      } else if (/\b(paid|received|client|price|rate|amount|bill)\b/.test(lower) && !/\beditor\b/.test(lower)) {
+        patch.amount = amount;
+      } else if (matchedEditor && !/\b(client|amount|price|bill|rate)\b/.test(lower)) {
+        patch.editor_cost = amount;
+      } else {
+        patch.amount = amount;
+      }
+    }
+    if (/\bdelivered\b/.test(lower)) patch.production_status = 'Delivered';
+    else if (/\bediting\b/.test(lower)) patch.production_status = 'Editing';
+    else if (/\binternal review\b/.test(lower)) patch.production_status = 'Internal review';
+    else if (/\bclient review\b/.test(lower)) patch.production_status = 'Client review';
+    else if (/\bapproved\b/.test(lower)) patch.production_status = 'Approved';
+    else if (/\brevision|revisions\b/.test(lower)) patch.production_status = 'Revisions';
+    else if (matchedEditor && !targetOrder.editor_id) patch.production_status = 'Assigned';
+    if (/\bsubmitted\b/.test(lower)) patch.editor_work_submitted = true;
+    patch.needs_review = false;
+
+    if (Object.keys(patch).length > 1 || patch.production_status || patch.editor_id || patch.amount !== undefined || patch.editor_cost !== undefined || patch.editor_work_submitted) {
       return {
         intent: 'order_update',
-        answer: `Prepared update draft for ${order.order_code} (${order.client_name}). Review and confirm below.`,
+        answer: `Prepared update for **${targetOrder.order_code}** (${targetOrder.client_name}).`,
         drafts: [
           {
             type: 'order_update',
-            order_id: order.id,
-            order_code: order.order_code,
-            client_name: order.client_name,
+            order_id: targetOrder.id,
+            order_code: targetOrder.order_code,
+            client_name: targetOrder.client_name,
             patch,
           },
         ],
@@ -1482,7 +1623,7 @@ export async function testAiProviders(db, overrideKeys = {}) {
   return results;
 }
 
-export async function runAiCommand(db, text) {
+export async function runAiCommand(db, text, history = []) {
   const settings = getSettingMap(db);
   const snapshot = getWorkspaceSnapshot(db);
   const trimmed = String(text || '').trim();
@@ -1492,9 +1633,13 @@ export async function runAiCommand(db, text) {
     throw new Error('Please enter a command or question');
   }
 
+  const ctx = resolveConversationContext(snapshot, history);
+  const usesClientPronoun = /\b(them|they|their|that\s+client|same\s+client)\b/i.test(lower);
+  const usesEditorPronoun = /\b(him|her|his|that\s+editor|same\s+editor)\b/i.test(lower);
+
   // Instant zero-latency deterministic app control (navigation, modals, reminders, exports, cloud sync)
-  const quickClient = findMatchingClient(snapshot.clients, trimmed);
-  const quickEditor = findMatchingEditor(snapshot.editors, trimmed);
+  const quickClient = findMatchingClient(snapshot.clients, trimmed) || (usesClientPronoun ? ctx.client : null);
+  const quickEditor = findMatchingEditor(snapshot.editors, trimmed) || (usesEditorPronoun ? ctx.editor : null);
   const quickAmount = parseAmountToken(trimmed);
   const instantControl = detectAppControlCommand(
     db,
@@ -1509,30 +1654,37 @@ export async function runAiCommand(db, text) {
 
   const chain = resolveProviderChain(settings);
   if (chain.length === 0) {
-    return parseOfflineCommand(db, text);
+    return parseOfflineCommand(db, text, history);
   }
 
   const today = snapshot.kpis.today;
   const a = snapshot.analytics || {};
+  const recentHistoryText = Array.isArray(history) && history.length > 0
+    ? `\nRecent chat context:\n${history
+        .slice(-6)
+        .map((h) => `${h.role === 'user' ? 'Owner' : 'JARVIS'}: ${String(h.text || '').slice(0, 220)}`)
+        .join('\n')}`
+    : '';
 
-  const systemPrompt = `You are EditDesk AI, an autonomous agency operations & voice control agent for an Indian creative/video-editing studio (INR ₹).
+  const systemPrompt = `You are JARVIS, an ultra-sharp, tactical, concise executive co-pilot for an Indian creative/video-editing agency (INR ₹). Respond in crisp, direct JARVIS style without fluff.
 Today's date: ${today}.
 Clients: ${snapshot.clients.map((c) => `${c.name} (id:${c.id}, due:₹${c.outstanding_due}, rate_shorts:${c.default_rate_shorts ?? 'none'})`).join('; ')}.
 Editors: ${snapshot.editors.map((e) => `${e.name} (id:${e.id}, is_self:${e.is_self}, due:₹${e.payout_due})`).join('; ')}.
-Recent Orders: ${snapshot.orders.slice(0, 15).map((o) => `${o.order_code}:${o.client_name}/${o.title}/${o.category}/₹${o.amount ?? 'TBD'}/ed:${o.editor_name || 'none'}(₹${o.editor_cost})/${o.production_status}`).join('; ')}.
-KPIs: Billed ₹${snapshot.kpis.total_billed}, Collected ₹${snapshot.kpis.total_collected}, Receivable ₹${snapshot.kpis.total_receivable}, Editor Due ₹${snapshot.kpis.total_editor_due}, Gross Profit ₹${snapshot.kpis.gross_project_profit} (${snapshot.kpis.gross_margin_pct}%), Collection Rate ${a.collection_rate_pct ?? 0}%, Avg Order ₹${a.avg_order_value ?? 0}.
+Recent Orders: ${snapshot.orders.slice(0, 15).map((o) => `${o.order_code}(id:${o.id}):${o.client_name}/${o.title}/${o.category}/₹${o.amount ?? 'TBD'}/paid:₹${o.allocated_paid}/ed:${o.editor_name || 'none'}(₹${o.editor_cost})/${o.production_status}`).join('; ')}.
+KPIs: Billed ₹${snapshot.kpis.total_billed}, Collected ₹${snapshot.kpis.total_collected}, Receivable ₹${snapshot.kpis.total_receivable}, Editor Due ₹${snapshot.kpis.total_editor_due}, Gross Profit ₹${snapshot.kpis.gross_project_profit} (${snapshot.kpis.gross_margin_pct}%), Collection Rate ${a.collection_rate_pct ?? 0}%, Avg Order ₹${a.avg_order_value ?? 0}.${recentHistoryText}
 
 Rules:
 - You control BOTH ledger records AND the UI (navigation, modals, filters, WhatsApp reminders, exports, cloud sync).
+- Resolve pronouns ("them", "him", "that order", "it") using the recent chat context above.
 - NEVER invent unknown client prices. If client amount is unknown, set amount to null.
 - Recognize package quantities like "30 static ads for 10k" -> category:"Static Ads", title:"30 Static Ads", quantity:30, amount:10000, billing_type:"monthly_package".
 - If user didn't name an editor on a priced order, pick the best matching non-self editor from history or leave null so EditDesk auto-fulfills it.
-- Keep "spoken_summary" concise (1-2 natural spoken sentences without markdown or asterisks) for text-to-speech playback.
+- Keep "spoken_summary" concise (1-2 plain sentences without markdown) for summary badges.
 - Return STRICT JSON matching:
 {
-  "intent": "order" | "batch_orders" | "client_payment" | "editor_payout" | "expense" | "order_update" | "add_client" | "add_editor" | "whatsapp_reminder" | "app_control" | "answer",
-  "answer": "short helpful message",
-  "spoken_summary": "concise plain sentence for voice read-aloud",
+  "intent": "order" | "batch_orders" | "client_payment" | "editor_payout" | "expense" | "order_update" | "order_delete" | "add_client" | "add_editor" | "whatsapp_reminder" | "app_control" | "answer",
+  "answer": "short helpful JARVIS message",
+  "spoken_summary": "concise plain sentence",
   "warnings": ["any missing/ambiguous items"],
   "actions": [
     // Optional UI control actions:
@@ -1557,6 +1709,8 @@ Rules:
     // { "type":"editor", "name":string, "specialty":string, "default_rate_shorts":number|null, "default_rate_video":number|null, "is_self":false, "notes":string }
     // For order_update:
     // { "type":"order_update", "order_id":number, "order_code":string, "client_name":string, "patch":{ "production_status":string, "editor_id":number|null, "amount":number, "editor_cost":number, "editor_work_submitted":boolean } }
+    // For order_delete:
+    // { "type":"order_delete", "order_id":number, "order_code":string, "client_name":string, "title":string }
   ]
 }`;
 
@@ -1689,7 +1843,7 @@ Rules:
     }
   }
 
-  const fallback = parseOfflineCommand(db, text);
+  const fallback = parseOfflineCommand(db, text, history);
   fallback.warnings = [
     ...(fallback.warnings || []),
     `Used offline smart engine (cloud fallback: ${errors.join(' | ')})`,

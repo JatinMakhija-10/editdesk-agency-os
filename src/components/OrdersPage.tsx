@@ -176,6 +176,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
 
           <a
             href="/api/export/orders.csv"
+            download="editdesk-orders.csv"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs font-normal text-[#ededed] hover:bg-[#2a2a2d]"
           >
             <Download className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
@@ -185,8 +186,8 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#ededed]/[0.08] bg-[#19191b] p-3 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="relative lg:col-span-2">
+      <div className="grid grid-cols-1 gap-2 rounded-xl border border-[#ededed]/[0.08] bg-[#19191b] p-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="relative sm:col-span-2 lg:col-span-2">
           <Search
             className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#85858b]"
             strokeWidth={1.5}
@@ -226,32 +227,31 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
           ))}
         </select>
 
-        <div className="flex gap-2">
-          <select
-            value={paymentFilter}
-            onChange={(e) => setPaymentFilter(e.target.value)}
-            className="h-9 w-1/2 rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-2.5 text-xs text-[#ededed] focus:outline-none"
-          >
-            <option value="all">Any payment</option>
-            <option value="Unpaid">Unpaid</option>
-            <option value="Partially paid">Partially paid</option>
-            <option value="Rate Pending">Rate pending</option>
-            <option value="Paid">Paid</option>
-          </select>
-          <select
-            value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-            className="h-9 w-1/2 rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-2.5 text-xs text-[#ededed] focus:outline-none"
-          >
-            <option value="all">Any stage</option>
-            <option value="active">Active</option>
-            {PRODUCTION_STAGES.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
-        </div>
+        <select
+          value={paymentFilter}
+          onChange={(e) => setPaymentFilter(e.target.value)}
+          className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-xs text-[#ededed] focus:outline-none"
+        >
+          <option value="all">Any payment</option>
+          <option value="Unpaid">Unpaid</option>
+          <option value="Partially paid">Partially paid</option>
+          <option value="Rate Pending">Rate pending</option>
+          <option value="Paid">Paid</option>
+        </select>
+
+        <select
+          value={stageFilter}
+          onChange={(e) => setStageFilter(e.target.value)}
+          className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-xs text-[#ededed] focus:outline-none"
+        >
+          <option value="all">Any stage</option>
+          <option value="active">Active</option>
+          {PRODUCTION_STAGES.map((st) => (
+            <option key={st} value={st}>
+              {st}
+            </option>
+          ))}
+        </select>
       </div>
 
       {viewMode === 'table' ? (

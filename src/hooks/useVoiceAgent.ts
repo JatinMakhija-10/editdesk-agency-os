@@ -7,20 +7,17 @@ interface UseVoiceAgentOptions {
 
 export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
   const [speechSupported, setSpeechSupported] = useState(false);
-  const [ttsSupported, setTtsSupported] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState('');
   const [voiceError, setVoiceError] = useState<string | null>(null);
 
-  const [ttsEnabled, setTtsEnabledState] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('editdesk_voice_tts');
-      return saved === null ? (options.defaultSpeak ?? true) : saved === 'true';
-    } catch {
-      return options.defaultSpeak ?? true;
-    }
-  });
+  // Silent-by-design: no spoken TTS voice output should ever play.
+  const ttsSupported = false;
+  const isSpeaking = false;
+  const ttsEnabled = false;
+  const setTtsEnabled = useCallback((_val: boolean) => {
+    // intentionally silent
+  }, []);
 
   const [handsFree, setHandsFreeState] = useState<boolean>(() => {
     try {
@@ -41,19 +38,12 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
     const win = window as any;
     const Rec = win.SpeechRecognition || win.webkitSpeechRecognition;
     setSpeechSupported(Boolean(Rec));
-    setTtsSupported(typeof window !== 'undefined' && 'speechSynthesis' in window);
-  }, []);
-
-  const setTtsEnabled = useCallback((val: boolean) => {
-    setTtsEnabledState(val);
-    try {
-      localStorage.setItem('editdesk_voice_tts', String(val));
-    } catch {
-      // ignore storage quota
-    }
-    if (!val && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
     }
   }, []);
 
@@ -68,46 +58,17 @@ export function useVoiceAgent(options: UseVoiceAgentOptions = {}) {
 
   const stopSpeaking = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    setIsSpeaking(false);
-  }, []);
-
-  const speak = useCallback(
-    (rawText: string, force = false) => {
-      if ((!ttsEnabled && !force) || typeof window === 'undefined' || !('speechSynthesis' in window)) {
-        return;
-      }
-      const clean = String(rawText || '')
-        .replace(/\*\*/g, '')
-        .replace(/₹([\d,]+(?:\.\d+)?)/g, '$1 rupees')
-        .replace(/\n+/g, '. ')
-        .trim();
-      if (!clean) return;
-
       try {
         window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(clean);
-        utter.lang = 'en-IN';
-        utter.rate = 1.04;
-        utter.pitch = 1.0;
-
-        const voices = window.speechSynthesis.getVoices();
-        const preferred =
-          voices.find((v) => /en-IN/i.test(v.lang)) ||
-          voices.find((v) => /en-(GB|US)/i.test(v.lang));
-        if (preferred) utter.voice = preferred;
-
-        utter.onstart = () => setIsSpeaking(true);
-        utter.onend = () => setIsSpeaking(false);
-        utter.onerror = () => setIsSpeaking(false);
-        window.speechSynthesis.speak(utter);
       } catch {
-        setIsSpeaking(false);
+        // ignore
       }
-    },
-    [ttsEnabled]
-  );
+    }
+  }, []);
+
+  const speak = useCallback((_rawText: string, _force = false) => {
+    // Silent mode: never emit spoken audio output.
+  }, []);
 
   const stopListening = useCallback((cancelOnly = false) => {
     abortedRef.current = cancelOnly;

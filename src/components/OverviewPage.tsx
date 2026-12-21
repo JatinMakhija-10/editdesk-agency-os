@@ -335,14 +335,19 @@ const MirroredAgencyChart: React.FC<MirroredChartProps> = ({
   const upSpan = zeroY - padT;
   const downSpan = H - padB - zeroY;
 
-  const maxUp =
+  const maxRawUp =
     chartMode === 'cumulative'
-      ? Math.max(2000, ...cumulativeSeries.map((c) => c.rev))
-      : Math.max(2000, ...ordered.map((m) => m.project_billed));
+      ? Math.max(0, ...cumulativeSeries.map((c) => c.rev))
+      : Math.max(0, ...ordered.map((m) => m.project_billed));
+  const maxUp = Math.max(500, Math.ceil(maxRawUp / 500) * 500);
+  const maxRawDown =
+    chartMode === 'cumulative'
+      ? 0
+      : Math.max(0, ...ordered.map((m) => m.editor_cost_committed));
   const maxDown =
     chartMode === 'cumulative'
       ? 0
-      : Math.max(2000, ...ordered.map((m) => m.editor_cost_committed), maxUp * 0.72);
+      : Math.max(500, Math.ceil(maxRawDown / 500) * 500, Math.round((maxUp * 0.72) / 500) * 500);
   const scaleMax = Math.max(maxUp, maxDown);
 
   const yUp = (val: number) => zeroY - (Math.max(0, val) / scaleMax) * upSpan;
@@ -504,6 +509,31 @@ const MirroredAgencyChart: React.FC<MirroredChartProps> = ({
           </>
         )}
 
+        {ordered.length === 1 && (
+          <>
+            <line
+              x1={xFor(0)}
+              y1={zeroY}
+              x2={xFor(0)}
+              y2={billedPts[0].y}
+              stroke="rgba(245, 184, 65, 0.35)"
+              strokeWidth="2"
+              strokeDasharray="3 3"
+            />
+            {chartMode === 'cashflow' && ordered[0].editor_cost_committed > 0 && (
+              <line
+                x1={xFor(0)}
+                y1={zeroY}
+                x2={xFor(0)}
+                y2={costPts[0].y}
+                stroke="rgba(237, 237, 237, 0.25)"
+                strokeWidth="2"
+                strokeDasharray="3 3"
+              />
+            )}
+          </>
+        )}
+
         <g filter="url(#seriesGlow)">
           {chartMode === 'cashflow' && (
             <>
@@ -513,6 +543,22 @@ const MirroredAgencyChart: React.FC<MirroredChartProps> = ({
           )}
           <path d={smoothPath(profitPts)} fill="none" stroke="#4cc38a" strokeWidth="2" strokeLinecap="round" />
           <path d={smoothPath(billedPts)} fill="none" stroke="#f5b841" strokeWidth="2.35" strokeLinecap="round" />
+          {ordered.length <= 3 &&
+            ordered.map((_, i) => (
+              <g key={`pts-${i}`}>
+                {chartMode === 'cashflow' && series2Vals[i] > 0 && (
+                  <circle cx={cat2Pts[i].x} cy={cat2Pts[i].y} r={3.5} fill="#e06c9f" stroke="#171719" strokeWidth="1.5" />
+                )}
+                {chartMode === 'cashflow' && series1Vals[i] > 0 && (
+                  <circle cx={cat1Pts[i].x} cy={cat1Pts[i].y} r={3.5} fill="#5b9cf6" stroke="#171719" strokeWidth="1.5" />
+                )}
+                {chartMode === 'cashflow' && ordered[i].editor_cost_committed > 0 && (
+                  <circle cx={costPts[i].x} cy={costPts[i].y} r={3.5} fill="#85858b" stroke="#171719" strokeWidth="1.5" />
+                )}
+                <circle cx={profitPts[i].x} cy={profitPts[i].y} r={4} fill="#4cc38a" stroke="#171719" strokeWidth="1.5" />
+                <circle cx={billedPts[i].x} cy={billedPts[i].y} r={4.5} fill="#f5b841" stroke="#171719" strokeWidth="1.5" />
+              </g>
+            ))}
         </g>
 
         {hoveredIdx !== null && (
@@ -737,7 +783,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
           <p className="mt-1.5 text-xs text-[#85858b] tabular-nums">
             {kpis.total_orders === 0
               ? `${snapshot.clients.length} clients & ${editors.length} editors ready · Add first order`
-              : `${kpis.total_orders} orders · ${formatPct(analytics.collection_rate_pct)} collected · Avg ticket ${formatWholeINR(analytics.avg_order_value)}`}
+              : `${kpis.total_orders} ${kpis.total_orders === 1 ? 'order' : 'orders'} · ${formatPct(analytics.collection_rate_pct)} collected · Avg ticket ${formatWholeINR(analytics.avg_order_value)}`}
           </p>
         </div>
 
@@ -876,7 +922,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
                         <span className="font-medium text-[#ededed]">
                           {c.name}{' '}
                           <span className="ml-1 font-mono text-xs font-normal text-[#85858b]">
-                            ({c.orders} orders · {formatPct(c.share_pct)} share)
+                            ({c.orders} {c.orders === 1 ? 'order' : 'orders'} · {formatPct(c.share_pct)} share)
                           </span>
                         </span>
                         <span className="font-mono text-xs tabular-nums text-[#a1a1a6]">

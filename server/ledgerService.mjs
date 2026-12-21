@@ -1024,7 +1024,8 @@ export function updateOrder(db, orderId, patch) {
   });
 }
 
-export function deleteOrder(db, orderId) {
+export function deleteOrder(db, orderId, opts = {}) {
+  const { force = false, removeExclusivePayments = false } = opts || {};
   return withTransaction(db, () => {
     const existing = db.prepare('SELECT * FROM orders WHERE id = ?').get(Number(orderId));
     if (!existing) throw new Error('Order not found');
@@ -1035,8 +1036,58 @@ export function deleteOrder(db, orderId) {
     const eAlloc = db
       .prepare('SELECT COALESCE(SUM(amount), 0) AS s FROM editor_payout_allocations WHERE order_id = ?')
       .get(existing.id);
-    if ((cAlloc?.s || 0) > 0 || (eAlloc?.s || 0) > 0) {
+    const hasAllocations = (cAlloc?.s || 0) > 0 || (eAlloc?.s || 0) > 0;
+    if (!force && hasAllocations) {
       throw new Error('Cannot delete an order that has client payments or editor payouts allocated');
+    }
+
+    if (hasAllocations) {
+      const exclusivePaymentIds = [];
+      const exclusivePayoutIds = [];
+
+      if (removeExclusivePayments) {
+        const payIds = db
+          .prepare('SELECT DISTINCT payment_id FROM payment_allocations WHERE order_id = ?')
+          .all(existing.id)
+          .map((r) => r.payment_id);
+        for (const pid of payIds) {
+          const pay = db.prepare('SELECT amount FROM client_payments WHERE id = ?').get(pid);
+          const stats = db
+            .prepare(
+              'SELECT COUNT(DISTINCT order_id) AS order_cnt, COALESCE(SUM(amount), 0) AS alloc_sum FROM payment_allocations WHERE payment_id = ?'
+            )
+            .get(pid);
+          if (pay && stats.order_cnt === 1 && Math.abs(Number(stats.alloc_sum) - Number(pay.amount)) < 0.01) {
+            exclusivePaymentIds.push(pid);
+          }
+        }
+
+        const payoutIds = db
+          .prepare('SELECT DISTINCT payout_id FROM editor_payout_allocations WHERE order_id = ?')
+          .all(existing.id)
+          .map((r) => r.payout_id);
+        for (const epId of payoutIds) {
+          const ep = db.prepare('SELECT amount FROM editor_payouts WHERE id = ?').get(epId);
+          const stats = db
+            .prepare(
+              'SELECT COUNT(DISTINCT order_id) AS order_cnt, COALESCE(SUM(amount), 0) AS alloc_sum FROM editor_payout_allocations WHERE payout_id = ?'
+            )
+            .get(epId);
+          if (ep && stats.order_cnt === 1 && Math.abs(Number(stats.alloc_sum) - Number(ep.amount)) < 0.01) {
+            exclusivePayoutIds.push(epId);
+          }
+        }
+      }
+
+      db.prepare('DELETE FROM payment_allocations WHERE order_id = ?').run(existing.id);
+      db.prepare('DELETE FROM editor_payout_allocations WHERE order_id = ?').run(existing.id);
+
+      for (const pid of exclusivePaymentIds) {
+        db.prepare('DELETE FROM client_payments WHERE id = ?').run(pid);
+      }
+      for (const epId of exclusivePayoutIds) {
+        db.prepare('DELETE FROM editor_payouts WHERE id = ?').run(epId);
+      }
     }
 
     db.prepare('DELETE FROM orders WHERE id = ?').run(existing.id);
@@ -1425,7 +1476,62 @@ export function recordExpense(db, input) {
 
 export function deleteExpense(db, id) {
   return withTransaction(db, () => {
-    db.prepare('DELETE FROM expenses WHERE id = ?').run(Number(id));
+    const existing = db.prepare('SELECT id, description, amount FROM expenses WHERE id = ?').get(Number(id));
+    if (!existing) throw new Error('Expense not found');
+    db.prepare('DELETE FROM expenses WHERE id = ?').run(existing.id);
+    logActivity(db, 'expense_deleted', `Deleted expense ₹${existing.amount}: ${existing.description}`, 'expense', existing.id);
+    return true;
+  });
+}
+
+export function deleteClientPayment(db, paymentId) {
+  return withTransaction(db, () => {
+    const existing = db.prepare('SELECT id, client_id, amount FROM client_payments WHERE id = ?').get(Number(paymentId));
+    if (!existing) throw new Error('Client payment not found');
+    db.prepare('DELETE FROM payment_allocations WHERE payment_id = ?').run(existing.id);
+    db.prepare('DELETE FROM client_payments WHERE id = ?').run(existing.id);
+    logActivity(db, 'payment_deleted', `Deleted client receipt ₹${existing.amount}`, 'payment', existing.id);
+    return true;
+  });
+}
+
+export function deleteEditorPayout(db, payoutId) {
+  return withTransaction(db, () => {
+    const existing = db.prepare('SELECT id, editor_id, amount FROM editor_payouts WHERE id = ?').get(Number(payoutId));
+    if (!existing) throw new Error('Editor payout not found');
+    db.prepare('DELETE FROM editor_payout_allocations WHERE payout_id = ?').run(existing.id);
+    db.prepare('DELETE FROM editor_payouts WHERE id = ?').run(existing.id);
+    logActivity(db, 'payout_deleted', `Deleted editor payout ₹${existing.amount}`, 'payout', existing.id);
+    return true;
+  });
+}
+
+export function deleteClient(db, clientId) {
+  return withTransaction(db, () => {
+    const existing = db.prepare('SELECT id, name FROM clients WHERE id = ?').get(Number(clientId));
+    if (!existing) throw new Error('Client not found');
+    const ordCnt = db.prepare('SELECT COUNT(*) AS c FROM orders WHERE client_id = ?').get(existing.id)?.c || 0;
+    const payCnt = db.prepare('SELECT COUNT(*) AS c FROM client_payments WHERE client_id = ?').get(existing.id)?.c || 0;
+    if (ordCnt > 0 || payCnt > 0) {
+      throw new Error(`Cannot delete ${existing.name} while they have ${ordCnt} order(s) or ${payCnt} payment(s)`);
+    }
+    db.prepare('DELETE FROM clients WHERE id = ?').run(existing.id);
+    logActivity(db, 'client_deleted', `Deleted client ${existing.name}`, 'client', existing.id);
+    return true;
+  });
+}
+
+export function deleteEditor(db, editorId) {
+  return withTransaction(db, () => {
+    const existing = db.prepare('SELECT id, name FROM editors WHERE id = ?').get(Number(editorId));
+    if (!existing) throw new Error('Editor not found');
+    const ordCnt = db.prepare('SELECT COUNT(*) AS c FROM orders WHERE editor_id = ?').get(existing.id)?.c || 0;
+    const payCnt = db.prepare('SELECT COUNT(*) AS c FROM editor_payouts WHERE editor_id = ?').get(existing.id)?.c || 0;
+    if (ordCnt > 0 || payCnt > 0) {
+      throw new Error(`Cannot delete ${existing.name} while they have ${ordCnt} order(s) or ${payCnt} payout(s)`);
+    }
+    db.prepare('DELETE FROM editors WHERE id = ?').run(existing.id);
+    logActivity(db, 'editor_deleted', `Deleted editor ${existing.name}`, 'editor', existing.id);
     return true;
   });
 }

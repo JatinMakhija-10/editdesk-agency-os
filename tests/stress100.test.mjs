@@ -1938,3 +1938,162 @@ test('TC107: resolveGeminiCandidates skips deprecated gemini-2.5-flash and retur
   assert.equal(withCustom[0], 'gemini-3.6-flash');
   assert.equal(withCustom.filter((x) => x === 'gemini-3.6-flash').length, 1);
 });
+
+test('TC108: Force deleting allocated order supports keep-as-advance and remove-exclusive-payments', () => {
+  const ctx = makeFreshDb({ keepClientsAndEditors: false });
+  try {
+    const o1 = createOrder(ctx.db, {
+      client_name: 'ForceClient',
+      order_date: '2027-01-01',
+      title: 'Keep Advance',
+      amount: 600,
+    });
+    recordClientPayment(ctx.db, { client_name: 'ForceClient', amount: 600, payment_date: '2027-01-01' });
+    deleteOrder(ctx.db, o1, { force: true, removeExclusivePayments: false });
+    let snap = getWorkspaceSnapshot(ctx.db);
+    assert.equal(snap.orders.length, 0);
+    assert.equal(snap.payments.length, 1);
+    assert.equal(snap.kpis.unallocated_client_advances, 600);
+
+    const o2 = createOrder(ctx.db, {
+      client_name: 'PurgeClient',
+      order_date: '2027-01-02',
+      title: 'Purge Linked',
+      amount: 750,
+    });
+    recordClientPayment(ctx.db, { client_name: 'PurgeClient', amount: 750, payment_date: '2027-01-02' });
+    deleteOrder(ctx.db, o2, { force: true, removeExclusivePayments: true });
+    snap = getWorkspaceSnapshot(ctx.db);
+    assert.equal(snap.orders.length, 0);
+    assert.equal(snap.payments.length, 1);
+    assert.equal(snap.kpis.total_collected, 600);
+  } finally {
+    cleanup(ctx);
+  }
+});
+
+test('TC109: DELETE endpoints remove payment, payout, empty client, and empty editor cleanly', async () => {
+  await withTestServer(async ({ baseUrl }) => {
+    const resC = await fetch(`${baseUrl}/api/clients`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'TempClient' }),
+    });
+    const { id: cid } = await resC.json();
+    const resE = await fetch(`${baseUrl}/api/editors`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'TempEditor' }),
+    });
+    const { id: eid } = await resE.json();
+
+    const delC = await fetch(`${baseUrl}/api/clients/${cid}`, { method: 'DELETE' });
+    assert.equal(delC.status, 200);
+    const delE = await fetch(`${baseUrl}/api/editors/${eid}`, { method: 'DELETE' });
+    assert.equal(delE.status, 200);
+
+    const payRes = await fetch(`${baseUrl}/api/payments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_name: 'PayDelCo', amount: 500, mode: 'unallocated' }),
+    });
+    const { result: pay } = await payRes.json();
+    const delPay = await fetch(`${baseUrl}/api/payments/${pay.payment_id}`, { method: 'DELETE' });
+    assert.equal(delPay.status, 200);
+    const snap = (await delPay.json()).snapshot;
+    assert.equal(snap.payments.some((p) => p.id === pay.payment_id), false);
+
+    const edRes = await fetch(`${baseUrl}/api/editor-payouts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ editor_name: 'Rohan', amount: 300, mode: 'fifo' }),
+    });
+    const { result: ep } = await edRes.json();
+    const delEp = await fetch(`${baseUrl}/api/editor-payouts/${ep.payout_id}`, { method: 'DELETE' });
+    assert.equal(delEp.status, 200);
+    const snap2 = (await delEp.json()).snapshot;
+    assert.equal(snap2.editorPayouts.some((p) => p.id === ep.payout_id), false);
+  });
+});
+
+test('TC110: Jarvis briefing, help, and conversational follow-up context resolution', () => {
+  const ctx = makeFreshDb({ keepClientsAndEditors: true });
+  try {
+    createOrder(ctx.db, {
+      client_name: 'Bloom Care',
+      order_date: '2027-01-04',
+      title: 'Jarvis Reel',
+      category: 'Shorts',
+      amount: 1200,
+    });
+
+    const brief = parseOfflineCommand(ctx.db, 'Brief me');
+    assert.equal(brief.intent, 'answer');
+    assert.match(brief.answer, /JARVIS Briefing/i);
+    assert.match(brief.answer, /Pipeline:/i);
+
+    const help = parseOfflineCommand(ctx.db, 'What can you do?');
+    assert.equal(help.intent, 'answer');
+    assert.match(help.answer, /JARVIS Command Capabilities/i);
+
+    // Conversational pronoun follow-up ("Remind them") using prior turn mentioning Bloom Care
+    const followUp = parseOfflineCommand(ctx.db, 'Remind them', [
+      { role: 'user', text: 'How much does Bloom Care owe?' },
+      { role: 'assistant', text: 'Bloom Care owes ₹1,200.' },
+    ]);
+    assert.equal(followUp.intent, 'whatsapp_reminder');
+    assert.equal(followUp.actions[0].client_name, 'Bloom Care');
+
+    // Contextual order update ("Mark last order delivered")
+    const upd = parseOfflineCommand(ctx.db, 'Mark last order delivered');
+    assert.equal(upd.intent, 'order_update');
+    assert.equal(upd.drafts[0].patch.production_status, 'Delivered');
+  } finally {
+    cleanup(ctx);
+  }
+});
+
+test('TC111: Jarvis order_delete auto-executes unallocated order and guards allocated order', async () => {
+  await withTestServer(async ({ baseUrl }) => {
+    const createRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_name: 'Bloom Care', title: 'Jarvis Temp', amount: 500 }),
+    });
+    const created = await createRes.json();
+    const order = created.snapshot.orders.find((o) => o.title === 'Jarvis Temp');
+    assert.ok(order);
+
+    const delAutoRes = await fetch(`${baseUrl}/api/ai/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: `Delete ${order.order_code}`, autoExecute: true }),
+    });
+    assert.equal(delAutoRes.status, 200);
+    const delAuto = await delAutoRes.json();
+    assert.equal(delAuto.autoExecuted, true);
+    assert.equal(delAuto.snapshot.orders.some((o) => o.id === order.id), false);
+
+    // Now test allocated order -> must NOT auto-delete without explicit choice
+    const createPaid = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_name: 'Bloom Care', title: 'Jarvis Paid', amount: 700 }),
+    });
+    const paidOrder = (await createPaid.json()).snapshot.orders.find((o) => o.title === 'Jarvis Paid');
+    await fetch(`${baseUrl}/api/payments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: paidOrder.client_id, amount: 700, mode: 'selected', selected_order_ids: [paidOrder.id] }),
+    });
+    const guardedRes = await fetch(`${baseUrl}/api/ai/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: `Delete ${paidOrder.order_code}`, autoExecute: true }),
+    });
+    const guarded = await guardedRes.json();
+    assert.ok(!guarded.autoExecuted);
+    assert.equal(guarded.drafts[0].type, 'order_delete');
+    assert.equal(guarded.drafts[0].has_allocations, true);
+  });
+});

@@ -13,8 +13,6 @@ import {
   Square,
   Terminal,
   Users,
-  Volume2,
-  VolumeX,
   Wallet,
   X,
 } from 'lucide-react';
@@ -79,6 +77,7 @@ export default function App() {
   const [pinError, setPinError] = useState('');
 
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
+  const [isCloudRuntime, setIsCloudRuntime] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');
   const [liveSync, setLiveSync] = useState(false);
   const [toast, setToast] = useState<{ msg: string; isErr?: boolean } | null>(null);
@@ -93,10 +92,11 @@ export default function App() {
   const [showCsvModal, setShowCsvModal] = useState(false);
   const [quickAiInput, setQuickAiInput] = useState('');
   const [submittedAiPrompt, setSubmittedAiPrompt] = useState('');
+  const [jarvisFocusNonce, setJarvisFocusNonce] = useState(0);
   const [ordersFilterPreset, setOrdersFilterPreset] = useState<OrdersFilterPreset | null>(null);
 
-  // Unified Voice & Autonomous Agent state
-  const voice = useVoiceAgent({ defaultSpeak: true, defaultAutoRun: true });
+  // Unified Voice-to-Text & Jarvis Agent state (strictly silent output — no TTS voice)
+  const voice = useVoiceAgent({ defaultSpeak: false, defaultAutoRun: true });
   const [agentBusy, setAgentBusy] = useState(false);
   const [agentLog, setAgentLog] = useState<AgentLogItem[]>([]);
   const [agentDrafts, setAgentDrafts] = useState<any[]>([]);
@@ -114,11 +114,13 @@ export default function App() {
   const loadWorkspace = useCallback(async () => {
     try {
       const auth = await api.authStatus();
+      setIsCloudRuntime(Boolean(auth.cloudRuntime));
       setAuthorized(auth.authorized);
       setAuthChecked(true);
       if (!auth.authorized) return;
       const snap = await api.getWorkspace();
       setSnapshot(snap);
+      if (auth.cloudRuntime) setLiveSync(true);
     } catch (err: any) {
       if (err.pinRequired) {
         setAuthorized(false);
@@ -143,32 +145,41 @@ export default function App() {
     const refreshSilent = () => {
       if (disposed) return;
       api.getWorkspace().then((s) => {
-        if (!disposed) setSnapshot(s);
-      }).catch(() => {});
+        if (!disposed) {
+          setSnapshot(s);
+          if (isCloudRuntime) setLiveSync(true);
+        }
+      }).catch(() => {
+        if (!disposed && isCloudRuntime) setLiveSync(false);
+      });
     };
 
     const connectSse = () => {
-      timer = setTimeout(() => {
-        if (disposed) return;
-        es = new EventSource('/api/events');
-        es.onopen = () => setLiveSync(true);
-        es.onmessage = (ev) => {
-          try {
-            const data = JSON.parse(ev.data);
-            if (data.reason && data.reason !== 'connected') {
-              refreshSilent();
+      if (isCloudRuntime) {
+        setLiveSync(true);
+      } else {
+        timer = setTimeout(() => {
+          if (disposed) return;
+          es = new EventSource('/api/events');
+          es.onopen = () => setLiveSync(true);
+          es.onmessage = (ev) => {
+            try {
+              const data = JSON.parse(ev.data);
+              if (data.reason && data.reason !== 'connected') {
+                refreshSilent();
+              }
+            } catch {
+              // ignore ping
             }
-          } catch {
-            // ignore ping
-          }
-        };
-        es.onerror = () => {
-          setLiveSync(false);
-          // Serverless/cloud fallback: close SSE retry loop and rely on clean polling
-          es?.close();
-          es = null;
-        };
-      }, 150);
+          };
+          es.onerror = () => {
+            setLiveSync(false);
+            // Serverless/cloud fallback: close SSE retry loop and rely on clean polling
+            es?.close();
+            es = null;
+          };
+        }, 150);
+      }
 
       // Periodic sync & app-foreground refresh (handles both published cloud & Desktop cloud sync)
       pollTimer = setInterval(refreshSilent, 10000);
@@ -196,7 +207,7 @@ export default function App() {
       es?.close();
       setLiveSync(false);
     };
-  }, [authorized]);
+  }, [authorized, isCloudRuntime]);
 
   const executeAgentActions = useCallback(
     async (actions: AgentAction[], currentSnap: WorkspaceSnapshot | null) => {
@@ -245,16 +256,22 @@ export default function App() {
           notify(`Exported ${act.format.toUpperCase()}`);
         } else if (act.type === 'sync_cloud') {
           try {
-            const synced = await api.syncPushCloud();
-            setSnapshot(synced.snapshot);
-            notify('Synced to cloud');
+            if (isCloudRuntime) {
+              const fresh = await api.getWorkspace();
+              setSnapshot(fresh);
+              notify('Cloud workspace refreshed');
+            } else {
+              const synced = await api.syncPushCloud();
+              setSnapshot(synced.snapshot);
+              notify('Synced to cloud');
+            }
           } catch (err: any) {
             notify(err.message || 'Cloud sync not configured', true);
           }
         }
       }
     },
-    [notify]
+    [isCloudRuntime, notify]
   );
 
   const runAgentCommand = useCallback(
@@ -280,7 +297,10 @@ export default function App() {
       setAgentBusy(true);
       try {
         const useAuto = opts?.autoExecute ?? Boolean(snapshot?.settings?.ai_auto_fulfill || voice.handsFree);
-        const res = await api.runAiCommand(q, useAuto);
+        const recentHistory = [...agentLog.slice(0, 8)]
+          .reverse()
+          .map((item) => ({ role: item.role, text: item.text }));
+        const res = await api.runAiCommand(q, useAuto, recentHistory);
         const latestSnap = res.snapshot || snapshot;
         if (res.autoExecuted && res.snapshot) {
           setSnapshot(res.snapshot);
@@ -295,45 +315,41 @@ export default function App() {
         const pending = res.autoExecuted ? [] : res.drafts || [];
         setLastAgentResponse(res);
         setAgentDrafts(pending);
+        if (res.autoExecuted || pending.length === 0) {
+          setSubmittedAiPrompt('');
+        }
 
-        // If drafts remain pending for manual input/confirm, surface Command tab cleanly
+        // If drafts remain pending for manual input/confirm, surface Jarvis tab cleanly
         if (pending.length > 0 && !res.autoExecuted) {
           setTab('ai');
         }
 
-        const spoken = res.spoken_summary || res.answer;
+        const summaryText = res.spoken_summary || res.answer;
         setAgentLog((prev) => [
           {
             id: `${Date.now()}-a`,
             role: 'assistant',
             text: res.answer,
-            spokenText: spoken,
+            spokenText: summaryText,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             actions,
             warnings: res.warnings,
             mode: res.mode,
             autoExecuted: res.autoExecuted,
           },
-          ...prev.slice(0, 29),
+          ...prev.slice(0, 39),
         ]);
 
         if (opts?.viaVoice || tab !== 'ai') {
-          setVoiceBanner({ text: spoken, actions });
-        }
-        if (opts?.viaVoice) {
-          if (voice.ttsEnabled) {
-            voice.speak(spoken);
-          }
-        } else if (voice.ttsEnabled && tab === 'ai') {
-          voice.speak(spoken);
+          setVoiceBanner({ text: summaryText, actions });
         }
       } catch (err: any) {
-        notify(err.message || 'Agent command failed', true);
+        notify(err.message || 'Jarvis command failed', true);
       } finally {
         setAgentBusy(false);
       }
     },
-    [executeAgentActions, notify, snapshot, tab, voice]
+    [agentLog, executeAgentActions, notify, snapshot, tab, voice.handsFree]
   );
 
   const handleGlobalMic = useCallback(() => {
@@ -353,6 +369,7 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setTab('ai');
+        setJarvisFocusNonce((n) => n + 1);
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') {
         e.preventDefault();
         handleGlobalMic();
@@ -454,7 +471,7 @@ export default function App() {
       count: snapshot.editors.filter((e) => e.payout_due > 0).length || undefined,
     },
     { id: 'finances', label: 'Finances', icon: IndianRupee },
-    { id: 'ai', label: 'Command', icon: Terminal },
+    { id: 'ai', label: 'Jarvis', icon: Terminal },
   ];
 
   return (
@@ -500,7 +517,7 @@ export default function App() {
               <input
                 value={quickAiInput}
                 onChange={(e) => setQuickAiInput(e.target.value)}
-                placeholder="Ask or control"
+                placeholder="Ask JARVIS"
                 className="w-full bg-transparent text-[13px] text-[#ededed] placeholder-[#85858b] focus:outline-none"
               />
             </div>
@@ -659,14 +676,12 @@ export default function App() {
                 aria-label="Voice Agent"
                 title={
                   voice.speechSupported
-                    ? 'Speak command anywhere (Ctrl+Shift+V)'
-                    : 'Open Agency Agent'
+                    ? 'Dictate to JARVIS anywhere (Ctrl+Shift+V · silent reply)'
+                    : 'Open JARVIS'
                 }
                 className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors ${
                   voice.isListening
                     ? 'border-[#e5a93c]/60 bg-[#e5a93c]/15 text-[#ededed]'
-                    : voice.isSpeaking
-                    ? 'border-[#4cc38a]/50 bg-[#4cc38a]/15 text-[#ededed]'
                     : 'border-[#ededed]/[0.08] bg-[#19191b] text-[#a1a1a6] hover:border-[#ededed]/20 hover:text-[#ededed]'
                 }`}
               >
@@ -676,15 +691,10 @@ export default function App() {
                     <Square className="h-3 w-3 fill-current text-[#e5a93c]" />
                     <span className="hidden sm:inline">Listening</span>
                   </>
-                ) : voice.isSpeaking ? (
-                  <>
-                    <Volume2 className="h-3.5 w-3.5 text-[#4cc38a]" strokeWidth={1.75} />
-                    <span className="hidden sm:inline">Speaking</span>
-                  </>
                 ) : (
                   <>
                     <Mic className="h-3.5 w-3.5 text-[#e5a93c]" strokeWidth={1.75} />
-                    <span className="hidden sm:inline">Voice</span>
+                    <span className="hidden sm:inline">Jarvis Mic</span>
                   </>
                 )}
               </button>
@@ -806,6 +816,7 @@ export default function App() {
               }}
               onClearLog={() => setAgentLog([])}
               initialPrompt={submittedAiPrompt}
+              focusNonce={jarvisFocusNonce}
             />
           )}
         </main>
@@ -879,6 +890,7 @@ export default function App() {
       {showSettingsModal && (
         <SettingsModal
           snapshot={snapshot}
+          isCloudRuntime={isCloudRuntime}
           onClose={() => setShowSettingsModal(false)}
           onRefresh={setSnapshot}
           onOpenCsvImport={() => setShowCsvModal(true)}
@@ -894,8 +906,8 @@ export default function App() {
         />
       )}
 
-      {/* Live Floating Voice Agent Overlay */}
-      {(voice.isListening || ((agentBusy || voice.isSpeaking) && tab !== 'ai') || voiceBanner) && (
+      {/* Live Floating Jarvis Dictation Dock (silent text-only response) */}
+      {(voice.isListening || (agentBusy && tab !== 'ai') || voiceBanner) && (
         <div className="fixed bottom-20 left-1/2 z-50 w-[min(92vw,460px)] -translate-x-1/2 rounded-xl border border-[#ededed]/[0.12] bg-[#19191b]/95 p-3.5 shadow-2xl backdrop-blur-md md:bottom-6">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -909,18 +921,16 @@ export default function App() {
                 }`}
               />
               <div className="min-w-0 flex-1 text-xs">
-                <div className="font-medium text-[#ededed]">
+                <div className="font-mono text-[11px] uppercase tracking-wider text-[#e5a93c]">
                   {voice.isListening
-                    ? 'Listening to command…'
+                    ? 'JARVIS · Listening'
                     : agentBusy
-                    ? 'Running agent command…'
-                    : voice.isSpeaking
-                    ? 'Agent speaking'
-                    : 'Agent completed'}
+                    ? 'JARVIS · Processing'
+                    : 'JARVIS'}
                 </div>
-                <div className="mt-1 line-clamp-2 text-[#a1a1a6]">
+                <div className="mt-1 line-clamp-3 text-[#ededed]">
                   {voice.isListening
-                    ? voice.interimTranscript || 'Say an order, navigation, reminder, or question'
+                    ? voice.interimTranscript || 'Speak a command, order, update, or question'
                     : voiceBanner?.text || 'Ready'}
                 </div>
                 {voiceBanner?.actions &&
@@ -958,24 +968,22 @@ export default function App() {
                   Done
                 </button>
               )}
-              {voice.isSpeaking && (
+              {tab !== 'ai' && !voice.isListening && (
                 <button
                   type="button"
-                  onClick={voice.stopSpeaking}
-                  className="flex h-7 w-7 items-center justify-center rounded-md bg-[#232325] text-[#a1a1a6] hover:text-[#ededed]"
-                  aria-label="Mute speech"
+                  onClick={() => setTab('ai')}
+                  className="rounded-md bg-[#232325] px-2 py-1 text-[11px] text-[#a1a1a6] hover:text-[#ededed]"
                 >
-                  <VolumeX className="h-3.5 w-3.5" />
+                  Chat
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => {
-                  voice.stopSpeaking();
                   setVoiceBanner(null);
                 }}
                 className="flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:text-[#ededed]"
-                aria-label="Close voice dock"
+                aria-label="Close Jarvis dock"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -986,7 +994,7 @@ export default function App() {
 
       {/* Quiet Toast Notification */}
       {toast && (
-        <div className="fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-lg border border-[#ededed]/[0.1] bg-[#232325] px-3.5 py-2.5 text-xs font-normal text-[#ededed] shadow-lg md:bottom-6">
+        <div className="fixed bottom-20 right-4 z-[70] flex items-center gap-2 rounded-lg border border-[#ededed]/[0.1] bg-[#232325] px-3.5 py-2.5 text-xs font-normal text-[#ededed] shadow-lg md:bottom-6">
           <span
             className={`h-1.5 w-1.5 rounded-full ${
               toast.isErr ? 'bg-[#e5484d]' : 'bg-[#4cc38a]'

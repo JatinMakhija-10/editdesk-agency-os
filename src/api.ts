@@ -78,7 +78,9 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
 
 export const api = {
   authStatus: () =>
-    apiFetch<{ authorized: boolean; isLocal: boolean; pinEnabled: boolean }>('/api/auth/status'),
+    apiFetch<{ authorized: boolean; isLocal: boolean; pinEnabled: boolean; cloudRuntime?: boolean }>(
+      '/api/auth/status'
+    ),
   verifyPin: (pin: string) =>
     apiFetch<{ ok: boolean; token: string }>('/api/auth/pin', {
       method: 'POST',
@@ -101,10 +103,15 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
-  deleteOrder: (id: number) =>
-    apiFetch<{ ok: boolean; snapshot: WorkspaceSnapshot }>(`/api/orders/${id}`, {
+  deleteOrder: (id: number, opts?: { force?: boolean; removeExclusivePayments?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (opts?.force) qs.set('force', '1');
+    if (opts?.removeExclusivePayments) qs.set('removeExclusivePayments', '1');
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiFetch<{ ok: boolean; snapshot: WorkspaceSnapshot }>(`/api/orders/${id}${suffix}`, {
       method: 'DELETE',
-    }),
+    });
+  },
   recordPayment: (payload: any) =>
     apiFetch<{ result: any; snapshot: WorkspaceSnapshot }>('/api/payments', {
       method: 'POST',
@@ -115,10 +122,18 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  deletePayment: (id: number) =>
+    apiFetch<{ ok: boolean; snapshot: WorkspaceSnapshot }>(`/api/payments/${id}`, {
+      method: 'DELETE',
+    }),
   recordEditorPayout: (payload: any) =>
     apiFetch<{ result: any; snapshot: WorkspaceSnapshot }>('/api/editor-payouts', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+  deleteEditorPayout: (id: number) =>
+    apiFetch<{ ok: boolean; snapshot: WorkspaceSnapshot }>(`/api/editor-payouts/${id}`, {
+      method: 'DELETE',
     }),
   allocateEditorAdvance: (payoutId: number, payload: { order_id: number; amount?: number }) =>
     apiFetch<{ result: any; snapshot: WorkspaceSnapshot }>(`/api/editor-payouts/${payoutId}/allocate`, {
@@ -142,6 +157,10 @@ export const api = {
         body: JSON.stringify(payload),
       }
     ),
+  deleteClient: (id: number) =>
+    apiFetch<{ ok: boolean; snapshot: WorkspaceSnapshot }>(`/api/clients/${id}`, {
+      method: 'DELETE',
+    }),
   getClientReminder: (clientId: number) =>
     apiFetch<{ client_id: number; client_name: string; outstanding_due: number; message: string }>(
       `/api/clients/${clientId}/reminder`
@@ -154,10 +173,18 @@ export const api = {
         body: JSON.stringify(payload),
       }
     ),
-  runAiCommand: (text: string, autoExecute = false) =>
+  deleteEditor: (id: number) =>
+    apiFetch<{ ok: boolean; snapshot: WorkspaceSnapshot }>(`/api/editors/${id}`, {
+      method: 'DELETE',
+    }),
+  runAiCommand: (
+    text: string,
+    autoExecute = false,
+    history: { role: 'user' | 'assistant'; text: string }[] = []
+  ) =>
     apiFetch<AiCommandResponse>('/api/ai/command', {
       method: 'POST',
-      body: JSON.stringify({ text, autoExecute }),
+      body: JSON.stringify({ text, autoExecute, history }),
     }),
   testAiProviders: (overrides?: Record<string, string>) =>
     apiFetch<{ ok: boolean; results: AiTestResult[] }>('/api/ai/test', {

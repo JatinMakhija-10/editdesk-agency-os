@@ -6,6 +6,10 @@ import {
   allocateEditorAdvance,
   createBatchOrders,
   createOrder,
+  deleteClient,
+  deleteClientPayment,
+  deleteEditor,
+  deleteEditorPayout,
   deleteExpense,
   deleteOrder,
   exportOrdersCsv,
@@ -71,7 +75,7 @@ export function verifyAuthToken(secret, token, currentPin) {
 }
 
 export function getEffectiveOwnerPin(db, isCloudRuntime = false) {
-  const envPin = (process.env.EDITDESK_OWNER_PIN || '').trim();
+  const envPin = (process.env.EDITDESK_OWNER_PIN || process.env.EDITDESK_MOBILE_PIN || '').trim();
   if (isCloudRuntime && envPin) return envPin;
   const settings = getSettingMap(db);
   return settings.mobile_pin || envPin || '2026';
@@ -122,6 +126,7 @@ function jsonResp(status, data, extraHeaders = {}) {
 export async function handleApiRequest({
   method,
   pathname,
+  query = {},
   headers = {},
   body = {},
   rawBody = null,
@@ -146,7 +151,10 @@ export async function handleApiRequest({
   }
 
   if (method === 'GET' && pathname === '/api/auth/status') {
-    return jsonResp(200, checkAuthorization({ db, headers, isLoopback, isCloudRuntime }));
+    return jsonResp(200, {
+      ...checkAuthorization({ db, headers, isLoopback, isCloudRuntime }),
+      cloudRuntime: isCloudRuntime,
+    });
   }
 
   if (method === 'POST' && pathname === '/api/auth/pin') {
@@ -261,7 +269,13 @@ export async function handleApiRequest({
         return { ...jsonResp(200, { id, snapshot: getWorkspaceSnapshot(db) }), mutated: 'order_updated' };
       }
       if (method === 'DELETE') {
-        deleteOrder(db, orderId);
+        const force =
+          Boolean(body?.force) || query?.force === '1' || query?.force === 'true';
+        const removeExclusivePayments =
+          Boolean(body?.removeExclusivePayments) ||
+          query?.removeExclusivePayments === '1' ||
+          query?.removeExclusivePayments === 'true';
+        deleteOrder(db, orderId, { force, removeExclusivePayments });
         return { ...jsonResp(200, { ok: true, snapshot: getWorkspaceSnapshot(db) }), mutated: 'order_deleted' };
       }
     }
@@ -281,6 +295,12 @@ export async function handleApiRequest({
       return { ...jsonResp(200, { result, snapshot: getWorkspaceSnapshot(db) }), mutated: 'advance_allocated' };
     }
 
+    const payDelMatch = pathname.match(/^\/api\/payments\/(\d+)$/);
+    if (method === 'DELETE' && payDelMatch) {
+      deleteClientPayment(db, payDelMatch[1]);
+      return { ...jsonResp(200, { ok: true, snapshot: getWorkspaceSnapshot(db) }), mutated: 'payment_deleted' };
+    }
+
     if (method === 'POST' && pathname === '/api/editor-payouts') {
       const result = recordEditorPayout(db, body);
       return { ...jsonResp(201, { result, snapshot: getWorkspaceSnapshot(db) }), mutated: 'editor_payout' };
@@ -297,6 +317,12 @@ export async function handleApiRequest({
         ...jsonResp(200, { result, snapshot: getWorkspaceSnapshot(db) }),
         mutated: 'editor_advance_allocated',
       };
+    }
+
+    const edPayDelMatch = pathname.match(/^\/api\/editor-payouts\/(\d+)$/);
+    if (method === 'DELETE' && edPayDelMatch) {
+      deleteEditorPayout(db, edPayDelMatch[1]);
+      return { ...jsonResp(200, { ok: true, snapshot: getWorkspaceSnapshot(db) }), mutated: 'payout_deleted' };
     }
 
     if (method === 'POST' && pathname === '/api/expenses') {
@@ -320,6 +346,10 @@ export async function handleApiRequest({
       const id = upsertClient(db, { ...body, id: Number(clientMatch[1]) });
       return { ...jsonResp(200, { id, snapshot: getWorkspaceSnapshot(db) }), mutated: 'client_saved' };
     }
+    if (method === 'DELETE' && clientMatch) {
+      deleteClient(db, clientMatch[1]);
+      return { ...jsonResp(200, { ok: true, snapshot: getWorkspaceSnapshot(db) }), mutated: 'client_deleted' };
+    }
 
     const reminderMatch = pathname.match(/^\/api\/clients\/(\d+)\/reminder$/);
     if (method === 'GET' && reminderMatch) {
@@ -336,9 +366,13 @@ export async function handleApiRequest({
       const id = upsertEditor(db, { ...body, id: Number(editorMatch[1]) });
       return { ...jsonResp(200, { id, snapshot: getWorkspaceSnapshot(db) }), mutated: 'editor_saved' };
     }
+    if (method === 'DELETE' && editorMatch) {
+      deleteEditor(db, editorMatch[1]);
+      return { ...jsonResp(200, { ok: true, snapshot: getWorkspaceSnapshot(db) }), mutated: 'editor_deleted' };
+    }
 
     if (method === 'POST' && pathname === '/api/ai/command') {
-      const result = await runAiCommand(db, body?.text || '');
+      const result = await runAiCommand(db, body?.text || '', Array.isArray(body?.history) ? body.history : []);
       if (body?.autoExecute && Array.isArray(result.drafts) && result.drafts.length > 0) {
         const orderDrafts = result.drafts.filter((d) => d.type === 'order');
         const allOrdersComplete =
@@ -373,6 +407,11 @@ export async function handleApiRequest({
           result.drafts.length === 1 &&
           result.drafts[0].type === 'editor' &&
           String(result.drafts[0].name || '').trim().length >= 2;
+        const singleOrderDeleteReady =
+          result.drafts.length === 1 &&
+          result.drafts[0].type === 'order_delete' &&
+          result.drafts[0].order_id &&
+          !result.drafts[0].has_allocations;
 
         if (allOrdersComplete) {
           const ids =
@@ -429,6 +468,13 @@ export async function handleApiRequest({
           const eid = upsertEditor(db, result.drafts[0]);
           return {
             ...jsonResp(200, { ...result, autoExecuted: true, createdIds: [eid], snapshot: getWorkspaceSnapshot(db) }),
+            mutated: 'ai_auto_executed',
+          };
+        }
+        if (singleOrderDeleteReady) {
+          deleteOrder(db, result.drafts[0].order_id);
+          return {
+            ...jsonResp(200, { ...result, autoExecuted: true, snapshot: getWorkspaceSnapshot(db) }),
             mutated: 'ai_auto_executed',
           };
         }

@@ -72,6 +72,9 @@ export const OrderModal: React.FC<{
   const [notes, setNotes] = useState(existingOrder?.notes || '');
   const [needsReview, setNeedsReview] = useState(Boolean(existingOrder?.needs_review));
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteMode, setDeleteMode] = useState<'none' | 'allocated'>('none');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [autoSugg, setAutoSugg] = useState<AutoSuggestions | null>(null);
 
   const matchedClient = useMemo(
@@ -143,16 +146,36 @@ export const OrderModal: React.FC<{
     }
   };
 
-  const handleDelete = async () => {
-    if (!existingOrder) return;
+  const executeDelete = async (opts?: { force?: boolean; removeExclusivePayments?: boolean }) => {
+    if (!existingOrder || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      const res = await api.deleteOrder(existingOrder.id);
+      const res = await api.deleteOrder(existingOrder.id, opts);
       onRefresh(res.snapshot);
       onNotify(`Deleted ${existingOrder.order_code}`);
       onClose();
     } catch (err: any) {
-      onNotify(err.message, true);
+      const msg = err?.message || 'Failed to delete order';
+      if (/Cannot delete.*allocated/i.test(msg)) {
+        setDeleteMode('allocated');
+      } else {
+        setDeleteError(msg);
+        onNotify(msg, true);
+      }
+    } finally {
+      setDeleting(false);
     }
+  };
+
+  const handleDelete = async () => {
+    if (!existingOrder) return;
+    setDeleteError(null);
+    if (existingOrder.allocated_paid > 0 || existingOrder.editor_allocated > 0) {
+      setDeleteMode('allocated');
+      return;
+    }
+    await executeDelete();
   };
 
   return (
@@ -461,15 +484,59 @@ export const OrderModal: React.FC<{
           )}
         </div>
 
+        {deleteError && (
+          <div className="mt-4 rounded-lg border border-[#e5484d]/30 bg-[#e5484d]/10 px-3 py-2 text-xs text-[#e5484d]">
+            {deleteError}
+          </div>
+        )}
+
+        {existingOrder && deleteMode === 'allocated' && (
+          <div className="mt-4 space-y-2.5 rounded-xl border border-[#e5484d]/30 bg-[#141415] p-3.5 text-xs">
+            <div className="font-medium text-[#ededed]">
+              {existingOrder.order_code} has allocated payments or payouts
+            </div>
+            <p className="text-[#a1a1a6]">
+              Choose whether to also delete payments made strictly for this order, or unlink them as advance credit.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => executeDelete({ force: true, removeExclusivePayments: true })}
+                className="inline-flex h-8 items-center rounded-lg bg-[#e5484d] px-3 text-xs font-medium text-white hover:bg-[#e5484d]/90 disabled:opacity-50"
+              >
+                {deleting ? 'Deleting' : 'Delete order & linked payment'}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => executeDelete({ force: true, removeExclusivePayments: false })}
+                className="inline-flex h-8 items-center rounded-lg border border-[#ededed]/[0.1] bg-[#232325] px-3 text-xs text-[#ededed] hover:bg-[#2a2a2d] disabled:opacity-50"
+              >
+                Delete order (keep as advance)
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteMode('none')}
+                className="inline-flex h-8 items-center rounded-lg px-2.5 text-xs text-[#85858b] hover:text-[#ededed]"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#ededed]/[0.08] pt-4">
           {existingOrder ? (
             <button
               type="button"
+              disabled={deleting || saving}
               onClick={handleDelete}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#e5484d] hover:bg-[#2a2a2d]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#e5484d] hover:bg-[#2a2a2d] disabled:opacity-50"
             >
               <Trash2 className="h-4 w-4" strokeWidth={1.5} />
-              Delete
+              {deleting ? 'Deleting' : 'Delete'}
             </button>
           ) : (
             <div />
@@ -478,7 +545,7 @@ export const OrderModal: React.FC<{
             <button type="button" onClick={onClose} className={secondaryBtnCls}>
               Cancel
             </button>
-            <button type="submit" disabled={saving} className={primaryBtnCls}>
+            <button type="submit" disabled={saving || deleting} className={primaryBtnCls}>
               {saving ? 'Saving' : existingOrder ? 'Save changes' : 'Create order'}
             </button>
           </div>
@@ -1141,11 +1208,12 @@ export const MobileConnectModal: React.FC<{
 /* 5. Settings Modal */
 export const SettingsModal: React.FC<{
   snapshot: WorkspaceSnapshot;
+  isCloudRuntime?: boolean;
   onClose: () => void;
   onRefresh: (snap: WorkspaceSnapshot) => void;
   onOpenCsvImport: () => void;
   onNotify: (msg: string, isErr?: boolean) => void;
-}> = ({ snapshot, onClose, onRefresh, onOpenCsvImport, onNotify }) => {
+}> = ({ snapshot, isCloudRuntime = false, onClose, onRefresh, onOpenCsvImport, onNotify }) => {
   const s = snapshot.settings;
   const [agencyName, setAgencyName] = useState(s.agency_name);
   const [pinEnabled, setPinEnabled] = useState(s.pin_enabled);
@@ -1170,7 +1238,7 @@ export const SettingsModal: React.FC<{
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await api.updateSettings({
+      const payload: Record<string, any> = {
         agency_name: agencyName,
         pin_enabled: pinEnabled,
         mobile_pin: mobilePin,
@@ -1181,11 +1249,14 @@ export const SettingsModal: React.FC<{
         openrouter_api_key: openrouterKey,
         openai_api_key: openaiKey,
         ai_auto_fulfill: aiAutoFulfill,
-        minimize_to_tray: minimizeToTray,
-        cloud_url: cloudUrl.trim().replace(/\/+$/, ''),
-        cloud_pin: cloudPin,
-        cloud_sync_enabled: cloudSyncEnabled,
-      });
+      };
+      if (!isCloudRuntime) {
+        payload.minimize_to_tray = minimizeToTray;
+        payload.cloud_url = cloudUrl.trim().replace(/\/+$/, '');
+        payload.cloud_pin = cloudPin;
+        payload.cloud_sync_enabled = cloudSyncEnabled;
+      }
+      const res = await api.updateSettings(payload);
       onRefresh(res.snapshot);
       onNotify('Settings saved');
       onClose();
@@ -1277,9 +1348,9 @@ export const SettingsModal: React.FC<{
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
       <form
         onSubmit={handleSave}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[#ededed]/[0.08] bg-[#19191b] p-5 sm:rounded-2xl"
+        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-[#ededed]/[0.08] bg-[#19191b] sm:rounded-2xl"
       >
-        <div className="flex items-center justify-between border-b border-[#ededed]/[0.08] pb-3">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#ededed]/[0.08] px-5 py-4">
           <h2 className="text-base font-medium text-[#ededed]">Settings</h2>
           <button
             type="button"
@@ -1291,7 +1362,7 @@ export const SettingsModal: React.FC<{
           </button>
         </div>
 
-        <div className="mt-4 space-y-3 text-xs">
+        <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 text-xs">
           <div>
             <label className={labelCls}>Agency name</label>
             <input
@@ -1301,70 +1372,72 @@ export const SettingsModal: React.FC<{
             />
           </div>
 
-          <div className="space-y-2.5 rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-[#ededed]">Cloud sync (anywhere iPhone)</span>
-              <label className="flex items-center gap-2 text-[#a1a1a6]">
-                <input
-                  type="checkbox"
-                  checked={cloudSyncEnabled}
-                  onChange={(e) => setCloudSyncEnabled(e.target.checked)}
-                  className="accent-[#e5a93c]"
-                />
-                Auto-sync
-              </label>
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <div className="sm:col-span-2">
-                <label className={labelCls}>Published cloud URL</label>
-                <input
-                  value={cloudUrl}
-                  onChange={(e) => setCloudUrl(e.target.value)}
-                  placeholder="https://your-site.netlify.app"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>
-                  Cloud PIN {s.has_cloud_pin ? '(saved)' : ''}
+          {!isCloudRuntime && (
+            <div className="space-y-2.5 rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-3.5">
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-[#ededed]">Cloud sync (anywhere iPhone)</span>
+                <label className="flex items-center gap-2 text-[#a1a1a6]">
+                  <input
+                    type="checkbox"
+                    checked={cloudSyncEnabled}
+                    onChange={(e) => setCloudSyncEnabled(e.target.checked)}
+                    className="accent-[#e5a93c]"
+                  />
+                  Auto-sync
                 </label>
-                <input
-                  type="password"
-                  value={cloudPin}
-                  onChange={(e) => setCloudPin(e.target.value)}
-                  placeholder={s.has_cloud_pin ? 'Keep existing' : '2026'}
-                  className={inputCls}
-                />
               </div>
-            </div>
-            {cloudUrl.trim() && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <span className="text-[11px] text-[#85858b]">
-                  {s.last_cloud_sync
-                    ? `Last synced ${new Date(s.last_cloud_sync).toLocaleTimeString('en-IN')}`
-                    : 'Not synced yet'}
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={syncing}
-                    onClick={handlePushSync}
-                    className="h-8 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-2.5 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
-                  >
-                    Push local → cloud
-                  </button>
-                  <button
-                    type="button"
-                    disabled={syncing}
-                    onClick={handlePullSync}
-                    className="h-8 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-2.5 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
-                  >
-                    Pull cloud → local
-                  </button>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <label className={labelCls}>Published cloud URL</label>
+                  <input
+                    value={cloudUrl}
+                    onChange={(e) => setCloudUrl(e.target.value)}
+                    placeholder="https://your-site.netlify.app"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>
+                    Cloud PIN {s.has_cloud_pin ? '(saved)' : ''}
+                  </label>
+                  <input
+                    type="password"
+                    value={cloudPin}
+                    onChange={(e) => setCloudPin(e.target.value)}
+                    placeholder={s.has_cloud_pin ? 'Keep existing' : '2026'}
+                    className={inputCls}
+                  />
                 </div>
               </div>
-            )}
-          </div>
+              {cloudUrl.trim() && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-[#85858b]">
+                    {s.last_cloud_sync
+                      ? `Last synced ${new Date(s.last_cloud_sync).toLocaleTimeString('en-IN')}`
+                      : 'Not synced yet'}
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={syncing}
+                      onClick={handlePushSync}
+                      className="h-8 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-2.5 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
+                    >
+                      Push local → cloud
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncing}
+                      onClick={handlePullSync}
+                      className="h-8 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-2.5 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
+                    >
+                      Pull cloud → local
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2.5 rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-3.5">
             <label className="flex items-center justify-between text-[#ededed]">
@@ -1515,18 +1588,20 @@ export const SettingsModal: React.FC<{
             )}
           </div>
 
-          <label className="flex items-center justify-between rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-3.5 text-[#ededed]">
-            <span>Minimize desktop window to system tray on close</span>
-            <input
-              type="checkbox"
-              checked={minimizeToTray}
-              onChange={(e) => setMinimizeToTray(e.target.checked)}
-              className="accent-[#e5a93c]"
-            />
-          </label>
+          {!isCloudRuntime && (
+            <label className="flex items-center justify-between rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-3.5 text-[#ededed]">
+              <span>Minimize desktop window to system tray on close</span>
+              <input
+                type="checkbox"
+                checked={minimizeToTray}
+                onChange={(e) => setMinimizeToTray(e.target.checked)}
+                className="accent-[#e5a93c]"
+              />
+            </label>
+          )}
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#ededed]/[0.08] pt-4">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#ededed]/[0.08] px-5 py-4">
           <div className="flex gap-2">
             <button
               type="button"

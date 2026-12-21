@@ -42,6 +42,10 @@ test('Netlify Cloud Function: strict PIN lock, sql.js Blob persistence, and Desk
     const unauth = await fetch(`${cloudUrl}/api/workspace`);
     assert.equal(unauth.status, 401);
 
+    // 1b. Cloud SSE probe /api/events must return 204 without throwing
+    const evResp = await fetch(`${cloudUrl}/api/events`);
+    assert.equal(evResp.status, 204);
+
     // 2. PIN auth returns token
     const pinResp = await fetch(`${cloudUrl}/api/auth/pin`, {
       method: 'POST',
@@ -87,6 +91,16 @@ test('Netlify Cloud Function: strict PIN lock, sql.js Blob persistence, and Desk
       .get();
     assert.ok(orderRow, 'Desktop local SQLite should now contain the order created on iPhone via Cloud');
     assert.equal(orderRow.amount, 1600);
+
+    // 6. Force-delete paid/unpaid order through Netlify Cloud Function
+    const delResp = await fetch(`${cloudUrl}/api/orders/${orderRow.id}?force=1&removeExclusivePayments=1`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(delResp.status, 200);
+    const delJson = await delResp.json();
+    assert.equal(delJson.ok, true);
+    assert.equal(delJson.snapshot.orders.some((o) => o.title === 'Added from iPhone 5G'), false);
   } finally {
     cloudServer.close();
     desktop.db.close();

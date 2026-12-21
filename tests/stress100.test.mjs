@@ -2034,7 +2034,7 @@ test('TC110: Jarvis briefing, help, and conversational follow-up context resolut
 
     const help = parseOfflineCommand(ctx.db, 'What can you do?');
     assert.equal(help.intent, 'answer');
-    assert.match(help.answer, /JARVIS Command Capabilities/i);
+    assert.match(help.answer, /JARVIS (?:Command Capabilities|Shorthand & Chat Commands)/i);
 
     // Conversational pronoun follow-up ("Remind them") using prior turn mentioning Bloom Care
     const followUp = parseOfflineCommand(ctx.db, 'Remind them', [
@@ -2118,4 +2118,42 @@ test('TC112: POST /api/ai/transcribe validates audio payload and missing provide
     const noKeyJson = await noKeyRes.json();
     assert.match(noKeyJson.error, /Gemini|Groq|OpenAI/i);
   });
+});
+
+test('TC113: Short keyword order parsing, explicit unassigned, delimited shorthand, and title search', () => {
+  const ctx = makeFreshDb({ keepClientsAndEditors: true });
+  try {
+    const r1 = parseOfflineCommand(ctx.db, 'Bloom Care morning routine Rohan 600');
+    assert.equal(r1.intent, 'order');
+    assert.equal(r1.drafts[0].client_name, 'Bloom Care');
+    assert.equal(r1.drafts[0].title, 'Morning routine');
+    assert.equal(r1.drafts[0].editor_name, 'Rohan');
+    assert.equal(r1.drafts[0].amount, 600);
+
+    const r2 = parseOfflineCommand(ctx.db, 'Bloom Care skincare reel 800 unassigned');
+    assert.equal(r2.intent, 'order');
+    assert.equal(r2.drafts[0].editor_id, null);
+    assert.equal(r2.drafts[0].production_status, 'Unassigned');
+
+    const r3 = parseOfflineCommand(ctx.db, 'Zara | Launch Video | Kabir | 2k');
+    assert.equal(r3.intent, 'order');
+    assert.equal(r3.drafts[0].client_name, 'Zara');
+    assert.equal(r3.drafts[0].title, 'Launch Video');
+    assert.equal(r3.drafts[0].editor_name, 'Kabir');
+    assert.equal(r3.drafts[0].amount, 2000);
+
+    createOrder(ctx.db, r1.drafts[0]);
+    createOrder(ctx.db, r2.drafts[0]);
+
+    const findTitle = parseOfflineCommand(ctx.db, 'find morning routine');
+    assert.equal(findTitle.intent, 'answer');
+    assert.match(findTitle.answer, /Morning routine/);
+    assert.match(findTitle.answer, /Rohan/);
+
+    const findUnassigned = parseOfflineCommand(ctx.db, 'unassigned orders');
+    assert.equal(findUnassigned.intent, 'answer');
+    assert.match(findUnassigned.answer, /Skincare/i);
+  } finally {
+    cleanup(ctx);
+  }
 });

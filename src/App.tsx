@@ -6,11 +6,9 @@ import {
   IndianRupee,
   LayoutGrid,
   Lock,
-  Mic,
   Plus,
   Settings,
   Smartphone,
-  Square,
   Terminal,
   Users,
   Wallet,
@@ -31,7 +29,6 @@ import {
 } from './components/Modals';
 import { OrdersPage } from './components/OrdersPage';
 import { OverviewPage } from './components/OverviewPage';
-import { useVoiceAgent } from './hooks/useVoiceAgent';
 import type {
   AgentAction,
   AgentLogItem,
@@ -92,13 +89,28 @@ export default function App() {
   const [jarvisFocusNonce, setJarvisFocusNonce] = useState(0);
   const [ordersFilterPreset, setOrdersFilterPreset] = useState<OrdersFilterPreset | null>(null);
 
-  // Unified Voice-to-Text & Jarvis Agent state (strictly silent output — no TTS voice)
-  const voice = useVoiceAgent({ defaultSpeak: false, defaultAutoRun: true });
+  // Jarvis text-chat & command state
+  const [autoSaveCommands, setAutoSaveCommands] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('editdesk_chat_autorun');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const setAutoRun = useCallback((val: boolean) => {
+    setAutoSaveCommands(val);
+    try {
+      localStorage.setItem('editdesk_chat_autorun', String(val));
+    } catch {
+      // ignore
+    }
+  }, []);
   const [agentBusy, setAgentBusy] = useState(false);
   const [agentLog, setAgentLog] = useState<AgentLogItem[]>([]);
   const [agentDrafts, setAgentDrafts] = useState<any[]>([]);
   const [lastAgentResponse, setLastAgentResponse] = useState<AiCommandResponse | null>(null);
-  const [voiceBanner, setVoiceBanner] = useState<{
+  const [chatBanner, setChatBanner] = useState<{
     text: string;
     actions?: AgentAction[];
   } | null>(null);
@@ -274,7 +286,7 @@ export default function App() {
   const runAgentCommand = useCallback(
     async (
       rawText: string,
-      opts?: { autoExecute?: boolean; viaVoice?: boolean }
+      opts?: { autoExecute?: boolean }
     ) => {
       const q = rawText.trim();
       if (!q) return;
@@ -286,14 +298,13 @@ export default function App() {
           role: 'user',
           text: q,
           timestamp: nowTime,
-          viaVoice: Boolean(opts?.viaVoice),
         },
-        ...prev.slice(0, 29),
+        ...prev.slice(0, 39),
       ]);
 
       setAgentBusy(true);
       try {
-        const useAuto = opts?.autoExecute ?? Boolean(snapshot?.settings?.ai_auto_fulfill || voice.handsFree);
+        const useAuto = opts?.autoExecute ?? Boolean(snapshot?.settings?.ai_auto_fulfill || autoSaveCommands);
         const recentHistory = [...agentLog.slice(0, 8)]
           .reverse()
           .map((item) => ({ role: item.role, text: item.text }));
@@ -337,8 +348,8 @@ export default function App() {
           ...prev.slice(0, 39),
         ]);
 
-        if (opts?.viaVoice || tab !== 'ai') {
-          setVoiceBanner({ text: summaryText, actions });
+        if (tab !== 'ai') {
+          setChatBanner({ text: summaryText, actions });
         }
       } catch (err: any) {
         notify(err.message || 'Jarvis command failed', true);
@@ -346,20 +357,14 @@ export default function App() {
         setAgentBusy(false);
       }
     },
-    [agentLog, executeAgentActions, notify, snapshot, tab, voice.handsFree]
+    [agentLog, autoSaveCommands, executeAgentActions, notify, snapshot, tab]
   );
 
-  const handleGlobalMic = useCallback(() => {
-    voice.toggleListening((spokenText) => {
-      runAgentCommand(spokenText, { autoExecute: voice.handsFree, viaVoice: true });
-    });
-  }, [runAgentCommand, voice]);
-
   useEffect(() => {
-    if (!voiceBanner || voiceBanner.actions?.some((a) => a.type === 'whatsapp_reminder')) return;
-    const t = setTimeout(() => setVoiceBanner(null), 8000);
+    if (!chatBanner || chatBanner.actions?.some((a) => a.type === 'whatsapp_reminder')) return;
+    const t = setTimeout(() => setChatBanner(null), 8000);
     return () => clearTimeout(t);
-  }, [voiceBanner]);
+  }, [chatBanner]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -367,9 +372,6 @@ export default function App() {
         e.preventDefault();
         setTab('ai');
         setJarvisFocusNonce((n) => n + 1);
-      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') {
-        e.preventDefault();
-        handleGlobalMic();
       } else if (e.key === 'Escape') {
         setShowOrderModal(false);
         setEditingOrder(null);
@@ -378,12 +380,12 @@ export default function App() {
         setShowMobileModal(false);
         setShowSettingsModal(false);
         setShowCsvModal(false);
-        setVoiceBanner(null);
+        setChatBanner(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleGlobalMic]);
+  }, []);
 
   const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -510,7 +512,7 @@ export default function App() {
               if (!cmd) return;
               setSubmittedAiPrompt(cmd);
               setQuickAiInput('');
-              runAgentCommand(cmd, { autoExecute: voice.handsFree });
+              runAgentCommand(cmd, { autoExecute: autoSaveCommands });
             }}
             className="mt-4 flex h-9 items-center justify-between gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#161618] px-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] focus-within:border-[#ededed]/20"
           >
@@ -524,21 +526,6 @@ export default function App() {
               />
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              {voice.speechSupported && (
-                <button
-                  type="button"
-                  onClick={handleGlobalMic}
-                  aria-label="Voice command"
-                  title="Speak command (Ctrl+Shift+V)"
-                  className={`flex h-6 w-6 items-center justify-center rounded ${
-                    voice.isListening
-                      ? 'bg-[#e5a93c]/20 text-[#e5a93c]'
-                      : 'text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]'
-                  }`}
-                >
-                  <Mic className="h-3.5 w-3.5" strokeWidth={1.6} />
-                </button>
-              )}
               <kbd className="rounded bg-[#232325] px-1.5 py-0.5 font-mono text-[10px] text-[#85858b]">
                 Ctrl K
               </kbd>
@@ -672,34 +659,20 @@ export default function App() {
 
             {/* Primary Header Action */}
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={voice.speechSupported ? handleGlobalMic : () => setTab('ai')}
-                aria-label="Voice Agent"
-                title={
-                  voice.speechSupported
-                    ? 'Dictate to JARVIS anywhere (Ctrl+Shift+V · silent reply)'
-                    : 'Open JARVIS'
-                }
-                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors ${
-                  voice.isListening
-                    ? 'border-[#e5a93c]/60 bg-[#e5a93c]/15 text-[#ededed]'
-                    : 'border-[#ededed]/[0.08] bg-[#19191b] text-[#a1a1a6] hover:border-[#ededed]/20 hover:text-[#ededed]'
-                }`}
-              >
-                {voice.isListening ? (
-                  <>
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#e5a93c]" />
-                    <Square className="h-3 w-3 fill-current text-[#e5a93c]" />
-                    <span className="hidden sm:inline">Listening</span>
-                  </>
-                ) : (
-                  <>
-                    <Mic className="h-3.5 w-3.5 text-[#e5a93c]" strokeWidth={1.75} />
-                    <span className="hidden sm:inline">Jarvis Mic</span>
-                  </>
-                )}
-              </button>
+              {tab !== 'ai' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab('ai');
+                    setJarvisFocusNonce((n) => n + 1);
+                  }}
+                  title="Open JARVIS Chat (Ctrl+K)"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 text-[12px] font-medium text-[#a1a1a6] transition-colors hover:border-[#f0b443]/30 hover:text-[#f3efe8]"
+                >
+                  <Terminal className="h-3.5 w-3.5 text-[#f0b443]" strokeWidth={1.75} />
+                  <span className="hidden sm:inline">Jarvis</span>
+                </button>
+              )}
 
               <button
                 onClick={() => setShowMobileModal(true)}
@@ -805,12 +778,14 @@ export default function App() {
               snapshot={snapshot}
               onRefresh={setSnapshot}
               onNotify={notify}
-              voice={voice}
+              autoRun={autoSaveCommands}
+              onSetAutoRun={setAutoRun}
               sessionLog={agentLog}
               pendingDrafts={agentDrafts}
               lastResponse={lastAgentResponse}
               busy={agentBusy}
               onRunCommand={runAgentCommand}
+              onAppendLog={(items) => setAgentLog((prev) => [...items, ...prev.slice(0, 39)])}
               onUpdateDrafts={setAgentDrafts}
               onClearDrafts={() => {
                 setAgentDrafts([]);
@@ -908,47 +883,27 @@ export default function App() {
         />
       )}
 
-      {/* Live Floating Jarvis Dictation Dock (silent text-only response) */}
-      {(voice.isListening || voice.isTranscribing || voice.voiceError || (agentBusy && tab !== 'ai') || voiceBanner) && (
-        <div className="fixed bottom-20 left-1/2 z-50 w-[min(92vw,460px)] -translate-x-1/2 rounded-xl border border-[#ededed]/[0.12] bg-[#19191b]/95 p-3.5 shadow-2xl backdrop-blur-md md:bottom-6">
+      {/* Floating Jarvis Quick Reply Dock (when triggered outside Jarvis tab) */}
+      {((agentBusy && tab !== 'ai') || chatBanner) && (
+        <div className="fixed bottom-20 left-1/2 z-50 w-[min(92vw,460px)] -translate-x-1/2 rounded-xl border border-[#f0b443]/25 bg-[#1a1714]/95 p-3.5 shadow-2xl backdrop-blur-md md:bottom-6">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-1 items-start gap-2.5">
               <span
                 className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
-                  voice.isListening
-                    ? 'animate-ping bg-[#e5a93c]'
-                    : voice.isTranscribing || agentBusy
-                    ? 'animate-pulse bg-[#e5a93c]'
-                    : voice.voiceError
-                    ? 'bg-[#e5484d]'
-                    : 'bg-[#4cc38a]'
+                  agentBusy ? 'animate-pulse bg-[#f0b443]' : 'bg-[#4cc38a]'
                 }`}
               />
               <div className="min-w-0 flex-1 text-xs">
-                <div className="font-mono text-[11px] uppercase tracking-wider text-[#e5a93c]">
-                  {voice.isListening
-                    ? 'JARVIS · Listening'
-                    : voice.isTranscribing
-                    ? 'JARVIS · Transcribing'
-                    : agentBusy
-                    ? 'JARVIS · Processing'
-                    : voice.voiceError
-                    ? 'JARVIS · Mic Notice'
-                    : 'JARVIS'}
+                <div className="font-mono text-[11px] uppercase tracking-wider text-[#f0b443]">
+                  {agentBusy ? 'JARVIS · Processing' : 'JARVIS'}
                 </div>
-                <div className={`mt-1 line-clamp-3 ${voice.voiceError ? 'text-[#e5a93c]' : 'text-[#ededed]'}`}>
-                  {voice.isListening
-                    ? voice.interimTranscript || 'Speak a command, order, update, or question'
-                    : voice.isTranscribing
-                    ? 'Transcribing audio command…'
-                    : voice.voiceError
-                    ? voice.voiceError
-                    : voiceBanner?.text || 'Ready'}
+                <div className="mt-1 line-clamp-3 text-[#f3efe8]">
+                  {chatBanner?.text || 'Running command…'}
                 </div>
-                {voiceBanner?.actions &&
-                  voiceBanner.actions.some((a) => a.type === 'whatsapp_reminder') && (
+                {chatBanner?.actions &&
+                  chatBanner.actions.some((a) => a.type === 'whatsapp_reminder') && (
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {voiceBanner.actions
+                      {chatBanner.actions
                         .filter(
                           (a): a is Extract<AgentAction, { type: 'whatsapp_reminder' }> =>
                             a.type === 'whatsapp_reminder'
@@ -971,31 +926,22 @@ export default function App() {
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
-              {voice.isListening && (
+              {tab !== 'ai' && (
                 <button
                   type="button"
-                  onClick={() => voice.stopListening(false)}
-                  className="rounded-md bg-[#232325] px-2 py-1 text-[11px] text-[#ededed]"
-                >
-                  Done
-                </button>
-              )}
-              {tab !== 'ai' && !voice.isListening && (
-                <button
-                  type="button"
-                  onClick={() => setTab('ai')}
-                  className="rounded-md bg-[#232325] px-2 py-1 text-[11px] text-[#a1a1a6] hover:text-[#ededed]"
+                  onClick={() => {
+                    setChatBanner(null);
+                    setTab('ai');
+                  }}
+                  className="rounded-md bg-[#24201b] px-2 py-1 text-[11px] text-[#b5aea3] hover:text-[#f3efe8]"
                 >
                   Chat
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => {
-                  voice.clearError();
-                  setVoiceBanner(null);
-                }}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:text-[#ededed]"
+                onClick={() => setChatBanner(null)}
+                className="flex h-7 w-7 items-center justify-center rounded-md text-[#8a8278] hover:text-[#f3efe8]"
                 aria-label="Close Jarvis dock"
               >
                 <X className="h-3.5 w-3.5" />

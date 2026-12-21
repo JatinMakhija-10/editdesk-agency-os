@@ -28,6 +28,8 @@ export interface VoiceControllerView {
   speechSupported: boolean;
   ttsSupported: boolean;
   isListening: boolean;
+  isTranscribing?: boolean;
+  micMode?: 'speech' | 'recorder';
   isSpeaking: boolean;
   interimTranscript: string;
   voiceError: string | null;
@@ -1089,7 +1091,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
           <button
             type="button"
             onClick={handleMicToggle}
-            disabled={!voice.speechSupported}
+            disabled={!voice.speechSupported || Boolean(voice.isTranscribing)}
             aria-label={voice.isListening ? 'Stop voice dictation' : 'Start voice dictation'}
             className={`flex shrink-0 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium transition-colors sm:w-36 ${
               voice.isListening
@@ -1104,7 +1106,12 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                   <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#e5a93c]" />
                 </span>
                 <Square className="h-3.5 w-3.5 fill-current text-[#e5a93c]" />
-                <span>Listening…</span>
+                <span>Stop</span>
+              </>
+            ) : voice.isTranscribing ? (
+              <>
+                <span className="h-2 w-2 animate-pulse rounded-full bg-[#e5a93c]" />
+                <span>Transcribing…</span>
               </>
             ) : voice.speechSupported ? (
               <>
@@ -1123,7 +1130,11 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
             <textarea
               ref={inputRef}
               rows={2}
-              value={voice.isListening && voice.interimTranscript ? voice.interimTranscript : prompt}
+              value={
+                voice.isListening && voice.micMode !== 'recorder' && voice.interimTranscript
+                  ? voice.interimTranscript
+                  : prompt
+              }
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => {
                 if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -1134,7 +1145,13 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                   handleSend(undefined, voice.handsFree);
                 }
               }}
-              placeholder="Talk to JARVIS: 'Brief me', 'Bloom Care ordered 2 shorts for 1.5k', 'Mark last order delivered', 'Remind them'..."
+              placeholder={
+                voice.isListening
+                  ? 'Listening… speak your command (auto-stops after a pause, or tap Stop)'
+                  : voice.isTranscribing
+                  ? 'Transcribing your voice command…'
+                  : "Talk to JARVIS: 'Brief me', 'Bloom Care ordered 2 shorts for 1.5k', 'Mark last order delivered', 'Remind them'..."
+              }
               className="h-full min-h-[56px] w-full rounded-xl border border-[#ededed]/[0.08] bg-[#141415] px-3.5 py-2.5 text-[13px] text-[#ededed] placeholder-[#85858b] focus:border-[#ededed]/25 focus:outline-none"
             />
           </div>

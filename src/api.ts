@@ -191,6 +191,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(overrides || {}),
     }),
+  transcribeAudio: (audioBase64: string, mimeType: string) =>
+    apiFetch<{ ok: boolean; text: string; provider: string; model: string }>('/api/ai/transcribe', {
+      method: 'POST',
+      body: JSON.stringify({ audioBase64, mimeType }),
+    }),
   getAutoSuggestions: (params: {
     clientId?: number | null;
     clientName?: string;

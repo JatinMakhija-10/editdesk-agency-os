@@ -2097,3 +2097,25 @@ test('TC111: Jarvis order_delete auto-executes unallocated order and guards allo
     assert.equal(guarded.drafts[0].has_allocations, true);
   });
 });
+
+test('TC112: POST /api/ai/transcribe validates audio payload and missing provider keys cleanly', async () => {
+  await withTestServer(async ({ baseUrl }) => {
+    const emptyRes = await fetch(`${baseUrl}/api/ai/transcribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64: '', mimeType: 'audio/webm' }),
+    });
+    assert.equal(emptyRes.status, 400);
+    const emptyJson = await emptyRes.json();
+    assert.match(emptyJson.error, /No audio recorded/i);
+
+    const noKeyRes = await fetch(`${baseUrl}/api/ai/transcribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64: Buffer.from('fakeaudio').toString('base64'), mimeType: 'audio/webm' }),
+    });
+    assert.equal(noKeyRes.status, 400);
+    const noKeyJson = await noKeyRes.json();
+    assert.match(noKeyJson.error, /Gemini|Groq|OpenAI/i);
+  });
+});

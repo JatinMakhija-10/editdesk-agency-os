@@ -1623,6 +1623,130 @@ export async function testAiProviders(db, overrideKeys = {}) {
   return results;
 }
 
+export async function transcribeAudio(db, { audioBase64, mimeType = 'audio/webm' } = {}) {
+  const cleanB64 = String(audioBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+  if (!cleanB64) {
+    throw new Error('No audio recorded. Speak into your microphone and try again.');
+  }
+
+  const settings = getSettingMap(db);
+  const chain = resolveProviderChain(settings).filter((x) =>
+    ['groq', 'openai', 'gemini'].includes(x.provider)
+  );
+  // Ensure any configured gemini/groq/openai key is usable even if ai_provider was set to openrouter/offline
+  for (const p of ['groq', 'openai', 'gemini']) {
+    if (!chain.some((x) => x.provider === p)) {
+      const k = getProviderKey(settings, p, settings.ai_provider);
+      if (k) chain.push({ provider: p, key: k, customModel: '' });
+    }
+  }
+
+  if (chain.length === 0) {
+    throw new Error(
+      'Browser speech network is blocked. Add a free Gemini, Groq, or OpenAI key in Settings for built-in voice transcription.'
+    );
+  }
+
+  const baseMime = String(mimeType || 'audio/webm').split(';')[0].trim().toLowerCase() || 'audio/webm';
+  const ext = baseMime.includes('mp4') || baseMime.includes('m4a')
+    ? 'm4a'
+    : baseMime.includes('ogg')
+    ? 'ogg'
+    : baseMime.includes('wav')
+    ? 'wav'
+    : 'webm';
+  const audioBuf = Buffer.from(cleanB64, 'base64');
+  const errors = [];
+
+  for (const item of chain) {
+    try {
+      if (item.provider === 'groq' || item.provider === 'openai') {
+        const url =
+          item.provider === 'groq'
+            ? 'https://api.groq.com/openai/v1/audio/transcriptions'
+            : 'https://api.openai.com/v1/audio/transcriptions';
+        const model = item.provider === 'groq' ? 'whisper-large-v3-turbo' : 'whisper-1';
+        const form = new FormData();
+        form.append('file', new Blob([audioBuf], { type: baseMime }), `voice.${ext}`);
+        form.append('model', model);
+        form.append('language', 'en');
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${item.key}` },
+          signal: AbortSignal.timeout(15000),
+          body: form,
+        });
+        if (!resp.ok) {
+          const errTxt = await resp.text().catch(() => '');
+          throw new Error(`HTTP ${resp.status}${errTxt ? `: ${errTxt.slice(0, 120)}` : ''}`);
+        }
+        const json = await resp.json();
+        const text = String(json.text || '').trim();
+        if (!text) throw new Error('Empty transcript returned');
+        return { ok: true, text, provider: item.provider, model };
+      }
+
+      if (item.provider === 'gemini') {
+        const candidates = resolveGeminiCandidates(item.customModel);
+        const geminiErrors = [];
+        for (const candidateModel of candidates) {
+          try {
+            const resp = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidateModel)}:generateContent?key=${encodeURIComponent(item.key)}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal: AbortSignal.timeout(15000),
+                body: JSON.stringify({
+                  contents: [
+                    {
+                      role: 'user',
+                      parts: [
+                        {
+                          text: 'Transcribe the spoken English/Hinglish voice command accurately as plain text. Return ONLY the exact spoken words with no quotes, markdown, or extra commentary. If silence or unintelligible, return an empty string.',
+                        },
+                        {
+                          inlineData: {
+                            mimeType: baseMime,
+                            data: cleanB64,
+                          },
+                        },
+                      ],
+                    },
+                  ],
+                  generationConfig: { temperature: 0 },
+                }),
+              }
+            );
+            if (!resp.ok) {
+              const errTxt = await resp.text().catch(() => '');
+              geminiErrors.push(`${candidateModel}: HTTP ${resp.status}`);
+              if ([404, 429, 500, 502, 503, 504].includes(resp.status)) continue;
+              throw new Error(`Gemini HTTP ${resp.status}${errTxt ? `: ${errTxt.slice(0, 120)}` : ''}`);
+            }
+            const json = await resp.json();
+            const text = String(json.candidates?.[0]?.content?.parts?.[0]?.text || '')
+              .replace(/^["'`]+|["'`]+$/g, '')
+              .trim();
+            if (!text) throw new Error('No speech detected in recording');
+            return { ok: true, text, provider: 'gemini', model: candidateModel };
+          } catch (err) {
+            geminiErrors.push(`${candidateModel}: ${err.message}`);
+            if (/Gemini HTTP 40[013]/.test(err.message) || /No speech detected/.test(err.message)) {
+              throw err;
+            }
+          }
+        }
+        throw new Error(`Gemini audio failed (${geminiErrors.join(' | ')})`);
+      }
+    } catch (err) {
+      errors.push(`${item.provider}: ${err.message}`);
+    }
+  }
+
+  throw new Error(`Voice transcription failed (${errors.join(' | ')})`);
+}
+
 export async function runAiCommand(db, text, history = []) {
   const settings = getSettingMap(db);
   const snapshot = getWorkspaceSnapshot(db);

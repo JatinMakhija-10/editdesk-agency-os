@@ -907,7 +907,7 @@ export default function App() {
       )}
 
       {/* Live Floating Jarvis Dictation Dock (silent text-only response) */}
-      {(voice.isListening || (agentBusy && tab !== 'ai') || voiceBanner) && (
+      {(voice.isListening || voice.isTranscribing || voice.voiceError || (agentBusy && tab !== 'ai') || voiceBanner) && (
         <div className="fixed bottom-20 left-1/2 z-50 w-[min(92vw,460px)] -translate-x-1/2 rounded-xl border border-[#ededed]/[0.12] bg-[#19191b]/95 p-3.5 shadow-2xl backdrop-blur-md md:bottom-6">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -915,8 +915,10 @@ export default function App() {
                 className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
                   voice.isListening
                     ? 'animate-ping bg-[#e5a93c]'
-                    : agentBusy
+                    : voice.isTranscribing || agentBusy
                     ? 'animate-pulse bg-[#e5a93c]'
+                    : voice.voiceError
+                    ? 'bg-[#e5484d]'
                     : 'bg-[#4cc38a]'
                 }`}
               />
@@ -924,13 +926,21 @@ export default function App() {
                 <div className="font-mono text-[11px] uppercase tracking-wider text-[#e5a93c]">
                   {voice.isListening
                     ? 'JARVIS · Listening'
+                    : voice.isTranscribing
+                    ? 'JARVIS · Transcribing'
                     : agentBusy
                     ? 'JARVIS · Processing'
+                    : voice.voiceError
+                    ? 'JARVIS · Mic Notice'
                     : 'JARVIS'}
                 </div>
-                <div className="mt-1 line-clamp-3 text-[#ededed]">
+                <div className={`mt-1 line-clamp-3 ${voice.voiceError ? 'text-[#e5a93c]' : 'text-[#ededed]'}`}>
                   {voice.isListening
                     ? voice.interimTranscript || 'Speak a command, order, update, or question'
+                    : voice.isTranscribing
+                    ? 'Transcribing audio command…'
+                    : voice.voiceError
+                    ? voice.voiceError
                     : voiceBanner?.text || 'Ready'}
                 </div>
                 {voiceBanner?.actions &&
@@ -980,6 +990,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  voice.clearError();
                   setVoiceBanner(null);
                 }}
                 className="flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:text-[#ededed]"

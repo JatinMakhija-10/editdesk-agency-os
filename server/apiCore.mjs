@@ -29,6 +29,7 @@ import {
   generateClientReminder,
   runAiCommand,
   testAiProviders,
+  transcribeAudio,
 } from './aiService.mjs';
 import { importSpreadsheetCsv, previewSpreadsheetCsv } from './csvImportService.mjs';
 
@@ -485,6 +486,11 @@ export async function handleApiRequest({
     if (method === 'POST' && pathname === '/api/ai/test') {
       const results = await testAiProviders(db, body || {});
       return jsonResp(200, { ok: true, results });
+    }
+
+    if (method === 'POST' && pathname === '/api/ai/transcribe') {
+      const res = await transcribeAudio(db, body || {});
+      return jsonResp(200, res);
     }
 
     if (method === 'POST' && pathname === '/api/auto/suggest') {

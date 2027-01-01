@@ -250,4 +250,30 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload || {}),
     }),
+  sheetsStatus: () =>
+    apiFetch<{
+      ok: boolean;
+      spreadsheetUrl: string;
+      spreadsheetId: string;
+      rowCount: number;
+      webhookConfigured: boolean;
+      syncEnabled: boolean;
+      lastSync: string;
+      lastError: string;
+    }>('/api/sheets/status'),
+  sheetsScript: () =>
+    apiFetch<{ ok: boolean; spreadsheetId: string; spreadsheetUrl: string; script: string }>(
+      '/api/sheets/script'
+    ),
+  sheetsSync: (payload?: { spreadsheet_url?: string; webhook_url?: string; secret?: string }) =>
+    apiFetch<{
+      ok: boolean;
+      syncedRows: number;
+      syncedAt: string;
+      spreadsheetUrl: string;
+      snapshot: WorkspaceSnapshot;
+    }>('/api/sheets/sync', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    }),
 };

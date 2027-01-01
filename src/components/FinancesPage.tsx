@@ -108,7 +108,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
           <a
             href="/api/export/orders.csv"
             download="editdesk-orders.csv"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3 text-xs text-[#ededed] hover:bg-white/[0.13]"
           >
             <Download className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
             Export CSV
@@ -116,7 +116,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
           <a
             href="/api/export/backup.json"
             download="editdesk-backup.json"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3 text-xs text-[#ededed] hover:bg-white/[0.13]"
           >
             <Download className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
             JSON backup
@@ -125,7 +125,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
       </div>
 
       {/* Sub-navigation */}
-      <div className="inline-flex flex-wrap gap-1 rounded-xl border border-[#ededed]/[0.08] bg-[#19191b] p-1">
+      <div className="inline-flex flex-wrap gap-1 rounded-xl glass-card p-1">
         {[
           { id: 'pnl', label: 'Monthly & yearly P&L' },
           { id: 'receipts', label: `Client receipts (${snapshot.payments.length})` },
@@ -138,7 +138,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
               key={t.id}
               onClick={() => setSubtab(t.id as any)}
               className={`h-8 rounded-lg px-3 text-xs font-medium ${
-                active ? 'bg-[#232325] text-[#ededed]' : 'text-[#85858b] hover:text-[#ededed]'
+                active ? 'bg-white/[0.075] text-[#ededed]' : 'text-[#85858b] hover:text-[#ededed]'
               }`}
             >
               {t.label}
@@ -150,11 +150,11 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
       {subtab === 'pnl' && (
         <div className="space-y-4">
           {/* Yearly Summary */}
-          <div className="rounded-xl border border-[#ededed]/[0.08] bg-[#19191b] p-5">
+          <div className="rounded-xl glass-card p-5">
             <h2 className="mb-4 text-sm font-medium text-[#ededed]">Yearly summary</h2>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[13px]">
-                <thead className="border-b border-[#ededed]/[0.08] text-xs text-[#85858b]">
+                <thead className="border-b border-white/[0.10] text-xs text-[#85858b]">
                   <tr>
                     <th className="py-2.5 pr-4 font-normal">Year</th>
                     <th className="py-2.5 pr-4 text-right font-normal">Billed</th>
@@ -165,7 +165,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                     <th className="py-2.5 text-right font-normal">Cash net</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#ededed]/[0.06] tabular-nums">
+                <tbody className="divide-y divide-white/[0.07] tabular-nums">
                   {snapshot.yearlySummary.map((y) => (
                     <tr key={y.year}>
                       <td className="py-3 pr-4 font-mono text-[#ededed]">
@@ -200,13 +200,13 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
           </div>
 
           {/* Monthly Breakdown */}
-          <div className="rounded-xl border border-[#ededed]/[0.08] bg-[#19191b] p-5">
+          <div className="rounded-xl glass-card p-5">
             <h2 className="mb-4 text-sm font-medium text-[#ededed]">
               Monthly P&amp;L (project accrual vs cash flow)
             </h2>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[13px]">
-                <thead className="border-b border-[#ededed]/[0.08] text-xs text-[#85858b]">
+                <thead className="border-b border-white/[0.10] text-xs text-[#85858b]">
                   <tr>
                     <th className="py-2.5 pr-3 font-normal">Month</th>
                     <th className="py-2.5 pr-3 text-right font-normal">Orders</th>
@@ -219,9 +219,9 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                     <th className="py-2.5 text-right font-normal">Expenses</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#ededed]/[0.06] tabular-nums">
+                <tbody className="divide-y divide-white/[0.07] tabular-nums">
                   {snapshot.monthlySummary.map((m) => (
-                    <tr key={m.month} className="hover:bg-[#232325]/50">
+                    <tr key={m.month} className="hover:bg-white/[0.055]">
                       <td className="py-2.5 pr-3 font-mono text-[#ededed]">{m.month}</td>
                       <td className="py-2.5 pr-3 text-right font-mono text-[#85858b]">
                         {m.order_count}
@@ -287,7 +287,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
               return (
                 <div
                   key={p.id}
-                  className="rounded-xl border border-[#ededed]/[0.08] bg-[#19191b] p-4 text-xs"
+                  className="rounded-xl glass-card p-4 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -310,7 +310,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                         onClick={() => handleDeletePayment(p.id)}
                         aria-label="Delete client receipt"
                         title="Delete receipt"
-                        className="ml-1 flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-[#232325] hover:text-[#e5484d]"
+                        className="ml-1 flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-white/[0.075] hover:text-[#e5484d]"
                       >
                         <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                       </button>
@@ -321,7 +321,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                       {p.allocations.map((a) => (
                         <span
                           key={a.id}
-                          className="rounded border border-[#ededed]/[0.06] bg-[#141415] px-2 py-1 font-mono text-[11px] text-[#a1a1a6]"
+                          className="rounded border border-white/[0.07] bg-black/20 px-2 py-1 font-mono text-[11px] text-[#a1a1a6]"
                         >
                           {a.order_code} {formatINR(a.amount)}
                         </span>
@@ -329,7 +329,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                     </div>
                   )}
                   {openClientOrders.length > 0 && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#ededed]/[0.06] pt-2.5">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/[0.07] pt-2.5">
                       <span className="text-[#a1a1a6]">Apply advance:</span>
                       {openClientOrders.map((o) => (
                         <button
@@ -380,7 +380,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
               return (
                 <div
                   key={ep.id}
-                  className="rounded-xl border border-[#ededed]/[0.08] bg-[#19191b] p-4 text-xs"
+                  className="rounded-xl glass-card p-4 text-xs"
                 >
                   <div className="flex items-center justify-between">
                     <div>
@@ -403,7 +403,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                         onClick={() => handleDeletePayout(ep.id)}
                         aria-label="Delete editor payout"
                         title="Delete payout"
-                        className="ml-1 flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-[#232325] hover:text-[#e5484d]"
+                        className="ml-1 flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-white/[0.075] hover:text-[#e5484d]"
                       >
                         <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                       </button>
@@ -414,7 +414,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                       {ep.allocations.map((a) => (
                         <span
                           key={a.id}
-                          className="rounded border border-[#ededed]/[0.06] bg-[#141415] px-2 py-1 font-mono text-[11px] text-[#a1a1a6]"
+                          className="rounded border border-white/[0.07] bg-black/20 px-2 py-1 font-mono text-[11px] text-[#a1a1a6]"
                         >
                           {a.order_code} {formatINR(a.amount)}
                         </span>
@@ -422,7 +422,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                     </div>
                   )}
                   {openEditorOrders.length > 0 && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#ededed]/[0.06] pt-2.5">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/[0.07] pt-2.5">
                       <span className="text-[#a1a1a6]">Apply advance:</span>
                       {openEditorOrders.map((o) => (
                         <button
@@ -446,7 +446,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <form
             onSubmit={handleAddExpense}
-            className="space-y-3 rounded-xl border border-[#ededed]/[0.08] bg-[#19191b] p-5"
+            className="space-y-3 rounded-xl glass-card p-5"
           >
             <h3 className="text-sm font-medium text-[#ededed]">Add operating expense</h3>
             <div>
@@ -456,7 +456,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                 required
                 value={expDate}
                 onChange={(e) => setExpDate(e.target.value)}
-                className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
               />
             </div>
             <div>
@@ -464,7 +464,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
               <select
                 value={expCat}
                 onChange={(e) => setExpCat(e.target.value)}
-                className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
               >
                 {EXPENSE_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -480,7 +480,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                 value={expDesc}
                 onChange={(e) => setExpDesc(e.target.value)}
                 placeholder="Adobe Creative Cloud"
-                className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
               />
             </div>
             <div>
@@ -491,7 +491,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                 required
                 value={expAmt}
                 onChange={(e) => setExpAmt(e.target.value)}
-                className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
               />
             </div>
             <button
@@ -504,14 +504,14 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
 
           <div className="space-y-2 lg:col-span-2">
             {snapshot.expenses.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#ededed]/[0.08] p-8 text-center text-[13px] text-[#85858b]">
+              <div className="rounded-xl border border-dashed border-white/[0.10] p-8 text-center text-[13px] text-[#85858b]">
                 No operating expenses recorded yet
               </div>
             ) : (
               snapshot.expenses.map((ex) => (
                 <div
                   key={ex.id}
-                  className="flex items-center justify-between rounded-xl border border-[#ededed]/[0.08] bg-[#19191b] p-4 text-xs"
+                  className="flex items-center justify-between rounded-xl glass-card p-4 text-xs"
                 >
                   <div>
                     <div className="text-[13px] font-medium text-[#ededed]">{ex.description}</div>
@@ -526,7 +526,7 @@ export const FinancesPage: React.FC<FinancesPageProps> = ({
                     <button
                       onClick={() => handleDeleteExpense(ex.id)}
                       aria-label="Delete expense"
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-[#232325] hover:text-[#e5484d]"
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-white/[0.075] hover:text-[#e5484d]"
                     >
                       <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                     </button>

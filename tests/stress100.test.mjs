@@ -2157,3 +2157,115 @@ test('TC113: Short keyword order parsing, explicit unassigned, delimited shortha
     cleanup(ctx);
   }
 });
+
+test('TC114: Jarvis never guesses default_rate or 55% editor cost, and parses explicit client + editor prices cleanly', () => {
+  const ctx = makeFreshDb({ keepClientsAndEditors: false });
+  try {
+    upsertClient(ctx.db, { name: 'Shilpa', default_rate_shorts: 1000 });
+    upsertEditor(ctx.db, { name: 'Aryan', default_rate_shorts: 550 });
+    upsertEditor(ctx.db, { name: 'Ayan', default_rate_shorts: 600 });
+
+    // No price given -> Rate Pending, editor unassigned, editor_cost 0
+    const rNoPrice = parseOfflineCommand(ctx.db, 'Shilpa Christmas Reel');
+    assert.equal(rNoPrice.drafts[0].amount, null);
+    assert.equal(rNoPrice.drafts[0].editor_id, null);
+    assert.equal(rNoPrice.drafts[0].editor_cost, 0);
+
+    // Client price + editor named, NO editor cost -> MUST stay editor_cost = 0 (NOT 550!)
+    const rNoEdCost = parseOfflineCommand(ctx.db, 'Shilpa Christmas Reel 1000 Aryan');
+    assert.equal(rNoEdCost.drafts[0].amount, 1000);
+    assert.equal(rNoEdCost.drafts[0].editor_name, 'Aryan');
+    assert.equal(rNoEdCost.drafts[0].editor_cost, 0);
+
+    // Both client price AND editor price in same command
+    const rBoth = parseOfflineCommand(ctx.db, 'Shilpa Christmas Reel 1000 Aryan 400');
+    assert.equal(rBoth.drafts[0].amount, 1000);
+    assert.equal(rBoth.drafts[0].editor_name, 'Aryan');
+    assert.equal(rBoth.drafts[0].editor_cost, 400);
+
+    // Delimited shorthand with both prices
+    const rPipe = parseOfflineCommand(ctx.db, 'Shilpa | Botox Reel | 1200 | Ayan | 450');
+    assert.equal(rPipe.drafts[0].amount, 1200);
+    assert.equal(rPipe.drafts[0].editor_name, 'Ayan');
+    assert.equal(rPipe.drafts[0].editor_cost, 450);
+
+    // Explicit editor pay label without client price
+    const rPayOnly = parseOfflineCommand(ctx.db, 'Shilpa Morning Reel pay Ayan 350');
+    assert.equal(rPayOnly.drafts[0].amount, null);
+    assert.equal(rPayOnly.drafts[0].editor_name, 'Ayan');
+    assert.equal(rPayOnly.drafts[0].editor_cost, 350);
+
+    // Auto-suggest with zero priced history for Ayan must NOT invent 55% fallback
+    createOrder(ctx.db, {
+      client_name: 'Shilpa',
+      order_date: '2026-12-27',
+      title: 'Test Reel',
+      category: 'Shorts',
+      amount: 1000,
+      editor_name: 'Ayan',
+      editor_cost: 0,
+    });
+    const sugg = autoSuggestForOrder(ctx.db, { client_name: 'Shilpa', category: 'Shorts', amount: 1000 });
+    assert.equal(sugg.editor.name, 'Ayan');
+    assert.equal(sugg.editor.suggestedCost, null);
+    assert.equal(sugg.editor.avgCostPct, null);
+
+    // Updating editor cost via Jarvis preserves client price
+    const u1 = parseOfflineCommand(ctx.db, 'SYN0001 ayan 300');
+    assert.equal(u1.intent, 'order_update');
+    assert.equal(u1.drafts[0].patch.editor_cost, 300);
+    assert.equal(u1.drafts[0].patch.amount, undefined);
+
+    const u2 = parseOfflineCommand(ctx.db, 'SYN0001 price 1200 editor cost 450');
+    assert.equal(u2.intent, 'order_update');
+    assert.equal(u2.drafts[0].patch.amount, 1200);
+    assert.equal(u2.drafts[0].patch.editor_cost, 450);
+  } finally {
+    cleanup(ctx);
+  }
+});
+
+test('TC115: Google Sheets sync payload matches Syntra format and scopes strictly by sheets_sync_year', async () => {
+  const { buildSyntraSheetPayload, extractSpreadsheetId, formatSheetDate, generateAppsScriptCode } =
+    await import('../server/sheetsSyncService.mjs');
+  const ctx = makeFreshDb({ keepClientsAndEditors: false });
+  try {
+    createOrder(ctx.db, {
+      client_name: 'Shilpa',
+      order_date: '2026-12-27',
+      title: 'Archive 2026 Reel',
+      category: 'Shorts',
+      amount: 1000,
+      editor_name: 'Aryan',
+      editor_cost: 400,
+    });
+    createOrder(ctx.db, {
+      client_name: 'Shilpa',
+      order_date: '2027-01-03',
+      title: 'New 2027 Reel',
+      category: 'Shorts',
+      amount: 1200,
+      editor_name: 'Ayan',
+      editor_cost: 500,
+    });
+    ctx.db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('sheets_sync_year', '2027')").run();
+    assert.equal(formatSheetDate('2027-01-03'), '3-Jan-2027');
+    assert.equal(
+      extractSpreadsheetId('https://docs.google.com/spreadsheets/d/1j4EvYPNuIJclRkiN75GtOdu-ARrEI--FPZZSZiC91Ug/edit'),
+      '1j4EvYPNuIJclRkiN75GtOdu-ARrEI--FPZZSZiC91Ug'
+    );
+    const payload = buildSyntraSheetPayload(ctx.db);
+    assert.equal(payload.syncYear, '2027');
+    assert.equal(payload.rowCount, 1);
+    assert.deepEqual(payload.clientRows[0].cols_af, ['SYN0002', '3-Jan-2027', 'Shilpa', 'Shorts', 1200, '']);
+    assert.deepEqual(payload.editorRows[0].cols_af, ['SYN0002', '3-Jan-2027', 'Ayan', 'Shorts', 500, '']);
+    assert.match(payload.clientRows[0].notes, /New 2027 Reel/);
+    const script = generateAppsScriptCode({ spreadsheetId: 'abc123456789012345', secret: 'sec1', syncYear: '2027' });
+    assert.match(script, /function doPost\(e\)/);
+    assert.match(script, /Syntra - 2027/);
+    assert.match(script, /Client Payments/);
+    assert.match(script, /Editor Payments/);
+  } finally {
+    cleanup(ctx);
+  }
+});

@@ -219,6 +219,14 @@ export interface AppSettings {
   has_cloud_pin?: boolean;
   cloud_sync_enabled?: boolean;
   last_cloud_sync?: string;
+  sheets_spreadsheet_url?: string;
+  sheets_archive_url?: string;
+  sheets_sync_year?: string;
+  sheets_webhook_url?: string;
+  has_sheets_secret?: boolean;
+  sheets_sync_enabled?: boolean;
+  sheets_last_sync?: string;
+  sheets_last_error?: string;
 }
 
 export interface AutoSuggestions {
@@ -229,7 +237,7 @@ export interface AutoSuggestions {
     confidence: string;
     reason: string;
     suggestedCost: number | null;
-    avgCostPct: number;
+    avgCostPct: number | null;
   } | null;
   deadline: { date: string; days: number; reason: string };
   paymentDue: { date: string; days: number };
@@ -410,6 +418,15 @@ export type AgentAction =
     }
   | {
       type: 'sync_cloud';
+      label?: string;
+    }
+  | {
+      type: 'sync_sheet';
+      label?: string;
+    }
+  | {
+      type: 'open_sheet';
+      url?: string;
       label?: string;
     };
 

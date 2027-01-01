@@ -34,7 +34,7 @@ function createWindow(port) {
     minWidth: 960,
     minHeight: 640,
     title: 'EditDesk — SYN Studio Ledger',
-    backgroundColor: '#141415',
+    backgroundColor: '#09090b',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     autoHideMenuBar: true,
     webPreferences: {

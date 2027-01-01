@@ -240,7 +240,7 @@ test('Offline AI parser drafts single order, multi-order chat, lump-sum payment,
     );
     assert.match(reminder.message, /Bloom Care/);
 
-    // Package + self-fulfilling order automation: "i got 30 static ads order for 10k"
+    // Package order without naming editor or editor cost: NEVER auto-assign editor or guess random prices
     const staticAdRes = parseOfflineCommand(db, 'Bloom Care got 30 static ads order for 10k');
     assert.equal(staticAdRes.intent, 'order');
     assert.equal(staticAdRes.drafts[0].category, 'Static Ads');
@@ -248,9 +248,9 @@ test('Offline AI parser drafts single order, multi-order chat, lump-sum payment,
     assert.equal(staticAdRes.drafts[0].amount, 10000);
     assert.equal(staticAdRes.drafts[0].unit_rate, 333.33);
     assert.equal(staticAdRes.drafts[0].title, '30 Static Ads');
-    assert.ok(staticAdRes.drafts[0].editor_id != null);
-    assert.ok(staticAdRes.drafts[0].editor_cost > 0);
-    assert.ok(staticAdRes.drafts[0].production_deadline);
+    assert.equal(staticAdRes.drafts[0].editor_id, null);
+    assert.equal(staticAdRes.drafts[0].editor_cost, 0);
+    assert.equal(staticAdRes.drafts[0].production_status, 'Unassigned');
 
     const csv = exportOrdersCsv(db);
     assert.match(csv, /SYN0001/);

@@ -105,7 +105,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
         <div className="flex items-center gap-2">
           <button
             onClick={() => onRecordPayment()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3.5 text-[13px] font-normal text-[#ededed] hover:bg-[#2a2a2d]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3.5 text-[13px] font-normal text-[#ededed] hover:bg-white/[0.13]"
           >
             <IndianRupee className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
             Record payment
@@ -121,7 +121,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
                 notes: '',
               })
             }
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#ededed] px-3.5 text-[13px] font-medium text-[#0f0f10] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-white"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#f2efe9] px-3.5 text-[13px] font-medium text-[#11100e] hover:bg-white"
           >
             <UserPlus className="h-4 w-4" strokeWidth={1.5} />
             Add client
@@ -138,7 +138,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search"
-          className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] pl-9 pr-3 text-[13px] text-[#ededed] placeholder-[#85858b] focus:border-[#ededed]/25 focus:outline-none"
+          className="h-9 w-full rounded-lg glass-card pl-9 pr-3 text-[13px] text-[#ededed] placeholder-[#85858b] focus:border-[#f0b94b]/50 focus:outline-none"
         />
       </div>
 
@@ -147,7 +147,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
           <div
             key={c.id}
             onClick={() => setSelectedClient(c)}
-            className="cursor-pointer rounded-xl border border-[#ededed]/[0.08] bg-[#19191b] p-5 hover:border-[#ededed]/20"
+            className="cursor-pointer rounded-xl glass-card p-5 hover:border-[#ededed]/20"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -165,13 +165,13 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
                   setEditingClient(c);
                 }}
                 aria-label={`Edit ${c.name}`}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
               >
                 <Edit3 className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2 rounded-lg border border-[#ededed]/[0.06] bg-[#141415] p-3 text-xs">
+            <div className="mt-4 grid grid-cols-3 gap-2 rounded-lg border border-white/[0.07] bg-black/20 p-3 text-xs">
               <div>
                 <div className="text-[#85858b]">Billed</div>
                 <div className="mt-1 font-mono font-medium tabular-nums text-[#ededed]">
@@ -208,14 +208,14 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
               <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                 <button
                   onClick={() => handleGenerateReminder(c.id)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-2.5 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.10] bg-white/[0.075] px-2.5 text-xs text-[#ededed] hover:bg-white/[0.13]"
                 >
                   <MessageSquare className="h-3.5 w-3.5 text-[#85858b]" strokeWidth={1.5} />
                   Remind
                 </button>
                 <button
                   onClick={() => onRecordPayment(c.id)}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-2.5 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.10] bg-white/[0.075] px-2.5 text-xs text-[#ededed] hover:bg-white/[0.13]"
                 >
                   <Plus className="h-3.5 w-3.5 text-[#85858b]" strokeWidth={1.5} />
                   Payment
@@ -228,9 +228,9 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
 
       {/* Client Detail Modal */}
       {activeClient && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl border border-[#ededed]/[0.08] bg-[#19191b] p-5 sm:rounded-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-[#ededed]/[0.08] pb-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center glass-overlay p-0 sm:items-center sm:p-4">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl glass-modal p-5 sm:rounded-[26px]">
+            <div className="flex items-start justify-between gap-3 border-b border-white/[0.10] pb-4">
               <div>
                 <h2 className="text-base font-medium text-[#ededed]">{activeClient.name}</h2>
                 <p className="mt-0.5 text-xs text-[#85858b] tabular-nums">
@@ -241,32 +241,32 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
               <button
                 onClick={() => setSelectedClient(null)}
                 aria-label="Close"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
 
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-lg border border-[#ededed]/[0.06] bg-[#141415] p-3">
+              <div className="rounded-lg border border-white/[0.07] bg-black/20 p-3">
                 <div className="text-xs text-[#85858b]">Total billed</div>
                 <div className="mt-1 font-mono text-base font-medium tabular-nums text-[#ededed]">
                   {formatINR(activeClient.total_billed)}
                 </div>
               </div>
-              <div className="rounded-lg border border-[#ededed]/[0.06] bg-[#141415] p-3">
+              <div className="rounded-lg border border-white/[0.07] bg-black/20 p-3">
                 <div className="text-xs text-[#85858b]">Received</div>
                 <div className="mt-1 font-mono text-base font-medium tabular-nums text-[#4cc38a]">
                   {formatINR(activeClient.total_received)}
                 </div>
               </div>
-              <div className="rounded-lg border border-[#ededed]/[0.06] bg-[#141415] p-3">
+              <div className="rounded-lg border border-white/[0.07] bg-black/20 p-3">
                 <div className="text-xs text-[#85858b]">Outstanding due</div>
                 <div className="mt-1 font-mono text-base font-medium tabular-nums text-[#e5484d]">
                   {formatINR(activeClient.outstanding_due)}
                 </div>
               </div>
-              <div className="rounded-lg border border-[#ededed]/[0.06] bg-[#141415] p-3">
+              <div className="rounded-lg border border-white/[0.07] bg-black/20 p-3">
                 <div className="text-xs text-[#85858b]">Advance credit</div>
                 <div className="mt-1 font-mono text-base font-medium tabular-nums text-[#e5a93c]">
                   {formatINR(activeClient.unallocated_advance)}
@@ -275,7 +275,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
             </div>
 
             {activeClient.unallocated_advance > 0 && (
-              <div className="mt-4 rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-3.5 text-xs">
+              <div className="mt-4 rounded-xl border border-white/[0.10] bg-black/25 p-3.5 text-xs">
                 <div className="font-medium text-[#e5a93c]">
                   Unallocated advance available ({formatINR(activeClient.unallocated_advance)})
                 </div>
@@ -326,7 +326,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
                   Record lump-sum payment
                 </button>
               </div>
-              <div className="max-h-64 divide-y divide-[#ededed]/[0.06] overflow-y-auto rounded-lg border border-[#ededed]/[0.08] bg-[#141415]">
+              <div className="max-h-64 divide-y divide-white/[0.07] overflow-y-auto rounded-lg border border-white/[0.10] bg-black/25">
                 {snapshot.orders
                   .filter((o) => o.client_id === activeClient.id)
                   .map((o) => (
@@ -336,7 +336,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
                         setSelectedClient(null);
                         onOpenOrder(o);
                       }}
-                      className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs hover:bg-[#232325]/60"
+                      className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs hover:bg-white/[0.065]"
                     >
                       <div>
                         <span className="font-mono text-[#ededed]">{o.order_code}</span>{' '}
@@ -362,9 +362,9 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <form
             onSubmit={handleSaveClient}
-            className="w-full max-w-md space-y-3 rounded-2xl border border-[#ededed]/[0.08] bg-[#19191b] p-5"
+            className="w-full max-w-md space-y-3 rounded-2xl glass-card p-5"
           >
-            <div className="flex items-center justify-between border-b border-[#ededed]/[0.08] pb-3">
+            <div className="flex items-center justify-between border-b border-white/[0.10] pb-3">
               <h2 className="text-base font-medium text-[#ededed]">
                 {editingClient.id ? 'Edit client' : 'Add client'}
               </h2>
@@ -372,7 +372,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
                 type="button"
                 onClick={() => setEditingClient(null)}
                 aria-label="Close"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
@@ -384,7 +384,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
                 required
                 value={editingClient.name || ''}
                 onChange={(e) => setEditingClient({ ...editingClient, name: e.target.value })}
-                className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
               />
             </div>
 
@@ -393,8 +393,8 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
               <input
                 value={editingClient.aliases || ''}
                 onChange={(e) => setEditingClient({ ...editingClient, aliases: e.target.value })}
-                placeholder="Nova Fit, Nova Fitness"
-                className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                placeholder="Famberz, Famberz Built"
+                className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
               />
             </div>
 
@@ -404,7 +404,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
                 <input
                   value={editingClient.phone || ''}
                   onChange={(e) => setEditingClient({ ...editingClient, phone: e.target.value })}
-                  className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                  className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
                 />
               </div>
               <div>
@@ -417,7 +417,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
                       default_billing_type: e.target.value as 'one_off' | 'monthly_package',
                     })
                   }
-                  className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                  className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
                 >
                   <option value="one_off">One-off orders</option>
                   <option value="monthly_package">Monthly package</option>
@@ -437,7 +437,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
                       default_rate_shorts: e.target.value ? Number(e.target.value) : null,
                     })
                   }
-                  className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                  className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
                 />
               </div>
               <div>
@@ -451,17 +451,17 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
                       default_rate_video: e.target.value ? Number(e.target.value) : null,
                     })
                   }
-                  className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                  className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-[#ededed]/[0.08] pt-3">
+            <div className="flex items-center justify-between gap-2 border-t border-white/[0.10] pt-3">
               {editingClient.id ? (
                 <button
                   type="button"
                   onClick={() => handleDeleteClient(editingClient.id!)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#e5484d] hover:bg-[#2a2a2d]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3 text-xs text-[#e5484d] hover:bg-white/[0.13]"
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                   Delete
@@ -473,7 +473,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingClient(null)}
-                  className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3.5 text-xs text-[#ededed]"
+                  className="h-9 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3.5 text-xs text-[#ededed]"
                 >
                   Cancel
                 </button>
@@ -492,15 +492,15 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
       {/* WhatsApp Reminder Drafter */}
       {reminderBox && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg space-y-3 rounded-2xl border border-[#ededed]/[0.08] bg-[#19191b] p-5">
-            <div className="flex items-center justify-between border-b border-[#ededed]/[0.08] pb-3">
+          <div className="w-full max-w-lg space-y-3 rounded-2xl glass-card p-5">
+            <div className="flex items-center justify-between border-b border-white/[0.10] pb-3">
               <h2 className="text-base font-medium text-[#ededed]">
                 Payment reminder · {reminderBox.name}
               </h2>
               <button
                 onClick={() => setReminderBox(null)}
                 aria-label="Close"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
@@ -509,7 +509,7 @@ export const ClientsPage: React.FC<ClientsPageProps> = ({
               rows={8}
               value={reminderBox.message}
               onChange={(e) => setReminderBox({ ...reminderBox, message: e.target.value })}
-              className="w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] p-3 text-[13px] leading-relaxed text-[#ededed] focus:outline-none"
+              className="w-full rounded-lg border border-white/[0.10] bg-black/25 p-3 text-[13px] leading-relaxed text-[#ededed] focus:outline-none"
             />
             <div className="flex justify-end">
               <button

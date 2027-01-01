@@ -672,6 +672,18 @@ export function getWorkspaceSnapshot(db, todayStr = localTodayIso()) {
     has_cloud_pin: Boolean(settingsRaw.cloud_pin && settingsRaw.cloud_pin.trim().length > 0),
     cloud_sync_enabled: settingsRaw.cloud_sync_enabled === '1',
     last_cloud_sync: settingsRaw.last_cloud_sync || '',
+    sheets_spreadsheet_url:
+      settingsRaw.sheets_spreadsheet_url ||
+      'https://docs.google.com/spreadsheets/d/1j4EvYPNuIJclRkiN75GtOdu-ARrEI--FPZZSZiC91Ug/edit',
+    sheets_archive_url:
+      settingsRaw.sheets_archive_url ||
+      'https://docs.google.com/spreadsheets/d/1Lrdlg0cZtitrxcvw39fs8dmLQ2DIKMEQhy4CtpT7sGo/edit',
+    sheets_sync_year: settingsRaw.sheets_sync_year ?? '2027',
+    sheets_webhook_url: settingsRaw.sheets_webhook_url || '',
+    has_sheets_secret: Boolean(settingsRaw.sheets_secret && settingsRaw.sheets_secret.trim().length > 0),
+    sheets_sync_enabled: settingsRaw.sheets_sync_enabled === '1',
+    sheets_last_sync: settingsRaw.sheets_last_sync || '',
+    sheets_last_error: settingsRaw.sheets_last_error || '',
   };
 
   return {

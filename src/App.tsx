@@ -60,7 +60,7 @@ const StudioMark: React.FC<{ size?: number }> = ({ size = 26 }) => (
     width={size}
     height={size}
     style={{ width: size, height: size }}
-    className="shrink-0 object-contain drop-shadow-[0_2px_8px_rgba(240,180,67,0.3)]"
+    className="shrink-0 object-contain"
   />
 );
 
@@ -277,6 +277,21 @@ export default function App() {
           } catch (err: any) {
             notify(err.message || 'Cloud sync not configured', true);
           }
+        } else if (act.type === 'sync_sheet') {
+          try {
+            const res = await api.sheetsSync();
+            setSnapshot(res.snapshot);
+            notify(`Synced ${res.syncedRows} rows to Google Sheet`);
+          } catch (err: any) {
+            notify(err.message || 'Configure Google Sheet webhook in Settings', true);
+          }
+        } else if (act.type === 'open_sheet') {
+          const url =
+            act.url ||
+            currentSnap?.settings?.sheets_spreadsheet_url ||
+            'https://docs.google.com/spreadsheets/d/1j4EvYPNuIJclRkiN75GtOdu-ARrEI--FPZZSZiC91Ug/edit';
+          window.open(url, '_blank', 'noopener,noreferrer');
+          notify('Opened Google Sheet');
         }
       }
     },
@@ -403,29 +418,33 @@ export default function App() {
 
   if (!authChecked) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#13110f] text-[13px] text-[#8a8278]">
-        <StudioMark size={40} />
-        <span>Loading SYN Studio</span>
+      <div className="relative flex min-h-screen flex-col items-center justify-center gap-3 text-[13px] text-[#b4ada2]">
+        <div className="liquid-canvas" aria-hidden="true" />
+        <div className="glass-card relative z-10 flex flex-col items-center gap-3 rounded-3xl px-8 py-6">
+          <StudioMark size={40} />
+          <span>Loading SYN Studio</span>
+        </div>
       </div>
     );
   }
 
   if (!authorized) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#13110f] p-6">
+      <div className="relative flex min-h-screen items-center justify-center p-6">
+        <div className="liquid-canvas" aria-hidden="true" />
         <form
           onSubmit={handlePinSubmit}
-          className="studio-card w-full max-w-xs space-y-4 rounded-2xl p-6 text-center"
+          className="glass-modal relative z-10 w-full max-w-xs space-y-5 rounded-[28px] p-7 text-center"
         >
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#f0b443]/25 bg-[#121110] shadow-[0_0_28px_rgba(240,180,67,0.16)]">
-            <StudioMark size={44} />
+          <div className="glass-pill mx-auto flex h-16 w-16 items-center justify-center rounded-2xl">
+            <StudioMark size={42} />
           </div>
           <div>
-            <div className="flex items-center justify-center gap-1.5 text-base font-medium text-[#f3efe8]">
-              <Lock className="h-3.5 w-3.5 text-[#f0b443]" strokeWidth={1.6} />
+            <div className="flex items-center justify-center gap-1.5 text-[17px] font-medium tracking-[-0.01em] text-[#f5f3ef]">
+              <Lock className="h-3.5 w-3.5 text-[#f0b94b]" strokeWidth={1.7} />
               <span>SYN Studio</span>
             </div>
-            <p className="mt-1 text-[13px] text-[#8a8278]">
+            <p className="mt-1 text-[13px] text-[#a39c92]">
               Enter your owner PIN to unlock
             </p>
           </div>
@@ -436,12 +455,12 @@ export default function App() {
             value={pinInput}
             onChange={(e) => setPinInput(e.target.value)}
             placeholder="••••"
-            className="w-full rounded-lg border border-[#f0b443]/20 bg-[#121110] py-2.5 text-center font-mono text-lg tracking-[0.4em] text-[#f3efe8] focus:border-[#f0b443]/60 focus:outline-none"
+            className="glass-input h-12 w-full rounded-2xl text-center font-mono text-xl tracking-[0.42em]"
           />
-          {pinError && <div className="text-xs text-[#e5484d]">{pinError}</div>}
+          {pinError && <div className="text-xs text-[#ef5b60]">{pinError}</div>}
           <button
             type="submit"
-            className="studio-gold-btn h-10 w-full rounded-lg text-[13px] font-semibold active:scale-[0.98]"
+            className="studio-gold-btn h-11 w-full rounded-2xl text-[13.5px] font-semibold active:scale-[0.98]"
           >
             Unlock
           </button>
@@ -452,9 +471,12 @@ export default function App() {
 
   if (!snapshot) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#13110f] text-[13px] text-[#8a8278]">
-        <StudioMark size={40} />
-        <span>Opening ledger</span>
+      <div className="relative flex min-h-screen flex-col items-center justify-center gap-3 text-[13px] text-[#b4ada2]">
+        <div className="liquid-canvas" aria-hidden="true" />
+        <div className="glass-card relative z-10 flex flex-col items-center gap-3 rounded-3xl px-8 py-6">
+          <StudioMark size={40} />
+          <span>Opening ledger</span>
+        </div>
       </div>
     );
   }
@@ -479,25 +501,35 @@ export default function App() {
   ];
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#13110f] text-[#f3efe8] md:flex-row">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-[240px] lg:w-[256px] shrink-0 flex-col justify-between border-r border-[#f0b443]/[0.1] bg-[#0e0d0b] p-4 md:sticky md:top-0 md:flex md:h-screen md:overflow-y-auto">
+    <div
+      className={
+        tab === 'ai'
+          ? 'relative flex h-[100dvh] flex-col overflow-hidden text-[#f5f3ef] md:flex-row'
+          : 'relative flex min-h-screen flex-col text-[#f5f3ef] md:flex-row'
+      }
+    >
+      {/* Ambient Liquid Glass Light Field */}
+      <div className="liquid-canvas" aria-hidden="true" />
+
+      {/* Desktop Floating Glass Sidebar */}
+      <aside className="relative z-20 hidden shrink-0 p-3 pr-0 md:sticky md:top-0 md:flex md:h-screen md:w-[252px] lg:w-[264px]">
+        <div className="glass-sidebar flex h-full w-full flex-col justify-between overflow-y-auto rounded-[24px] p-4">
         <div>
           {/* Brand Header */}
           <div className="flex h-10 items-center justify-between px-2">
             <div className="flex items-center gap-2.5">
               <StudioMark size={26} />
-              <span className="text-[15px] font-medium tracking-[-0.01em] text-[#f3efe8]">
+              <span className="text-[15px] font-semibold tracking-[-0.015em] text-[#f5f3ef]">
                 {snapshot.settings.agency_name}
               </span>
             </div>
             <span
-              className="inline-flex items-center gap-1.5 text-[11px] text-[#85858b]"
+              className="glass-pill inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10.5px] font-medium text-[#c5beb3]"
               title={liveSync ? 'Live synced across desktop and iPhone' : 'Reconnecting'}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  liveSync ? 'bg-[#4cc38a]' : 'bg-[#e5a93c]'
+                  liveSync ? 'bg-[#43c68a] shadow-[0_0_8px_rgba(67,198,138,0.8)]' : 'bg-[#f0b94b]'
                 }`}
               />
               {liveSync ? 'Live' : 'Sync'}
@@ -514,27 +546,29 @@ export default function App() {
               setQuickAiInput('');
               runAgentCommand(cmd, { autoExecute: autoSaveCommands });
             }}
-            className="mt-4 flex h-9 items-center justify-between gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#161618] px-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] focus-within:border-[#ededed]/20"
+            className="glass-input mt-4 flex h-9 items-center justify-between gap-1.5 rounded-xl px-2.5 focus-within:border-[#f0b94b]/50"
           >
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <Command className="h-3.5 w-3.5 shrink-0 text-[#85858b]" strokeWidth={1.5} />
+              <Command className="h-3.5 w-3.5 shrink-0 text-[#9c958a]" strokeWidth={1.6} />
               <input
                 value={quickAiInput}
                 onChange={(e) => setQuickAiInput(e.target.value)}
                 placeholder="Ask JARVIS"
-                className="w-full bg-transparent text-[13px] text-[#ededed] placeholder-[#85858b] focus:outline-none"
+                className="w-full bg-transparent text-[13px] text-[#f5f3ef] placeholder-[#8c857b] focus:outline-none"
               />
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <kbd className="rounded bg-[#232325] px-1.5 py-0.5 font-mono text-[10px] text-[#85858b]">
-                Ctrl K
+              <kbd className="rounded-md border border-white/[0.08] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-[#a39c92]">
+                ⌘K
               </kbd>
             </div>
           </form>
 
           {/* Navigation Group */}
           <div className="mt-6">
-            <div className="mb-2 px-2.5 text-xs text-[#85858b]">Navigation</div>
+            <div className="mb-2 px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[#847e74]">
+              Navigation
+            </div>
             <nav className="space-y-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
@@ -543,23 +577,23 @@ export default function App() {
                   <button
                     key={item.id}
                     onClick={() => setTab(item.id)}
-                    className={`flex h-9 w-full items-center justify-between rounded-lg px-2.5 text-[14px] ${
+                    className={`flex h-9 w-full items-center justify-between rounded-xl px-2.5 text-[13.5px] ${
                       active
-                        ? 'studio-nav-active font-medium text-[#ededed]'
-                        : 'border border-transparent font-normal text-[#a1a1a6] hover:bg-[#19191b] hover:text-[#ededed]'
+                        ? 'studio-nav-active font-medium text-[#f8f5ef]'
+                        : 'border border-transparent font-normal text-[#b0a99e] hover:bg-white/[0.06] hover:text-[#f5f3ef]'
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
                       <span className="flex w-4 items-center justify-center">
                         <Icon
-                          className={`h-4 w-4 ${active ? 'text-[#ededed]' : 'text-[#85858b]'}`}
-                          strokeWidth={1.5}
+                          className={`h-4 w-4 ${active ? 'text-[#f0b94b]' : 'text-[#8f887d]'}`}
+                          strokeWidth={1.6}
                         />
                       </span>
                       <span>{item.label}</span>
                     </span>
                     {item.count !== undefined && item.count > 0 && (
-                      <span className="font-mono text-xs tabular-nums text-[#85858b]">
+                      <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums text-[#cfc8bc]">
                         {item.count}
                       </span>
                     )}
@@ -569,16 +603,18 @@ export default function App() {
             </nav>
           </div>
 
-          {/* Service Mix Summary Dots (inspired by clean vertical studio rails) */}
+          {/* Service Mix Summary Dots */}
           {snapshot.categoryBreakdown.length > 0 && (
-            <div className="mt-6 border-t border-[#ededed]/[0.06] pt-5">
-              <div className="mb-2 px-2.5 text-xs text-[#85858b]">Services</div>
+            <div className="mt-6 border-t border-white/[0.07] pt-5">
+              <div className="mb-2 px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[#847e74]">
+                Services
+              </div>
               <div className="space-y-0.5">
                 {snapshot.categoryBreakdown.slice(0, 6).map((cat) => (
                   <button
                     key={cat.category}
                     onClick={() => setTab('orders')}
-                    className="flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-[13px] text-[#a1a1a6] hover:bg-[#19191b] hover:text-[#ededed]"
+                    className="flex h-8 w-full items-center justify-between rounded-xl px-2.5 text-[13px] text-[#b0a99e] hover:bg-white/[0.06] hover:text-[#f5f3ef]"
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
                       <span
@@ -589,7 +625,7 @@ export default function App() {
                       />
                       <span className="truncate">{cat.category}</span>
                     </span>
-                    <span className="font-mono text-xs tabular-nums text-[#85858b]">
+                    <span className="font-mono text-xs tabular-nums text-[#8c857b]">
                       {cat.orders}
                     </span>
                   </button>
@@ -600,57 +636,66 @@ export default function App() {
         </div>
 
         {/* Bottom Utility Links */}
-        <div className="mt-6 border-t border-[#ededed]/[0.06] pt-3">
-          <div className="mb-2 px-2.5 text-xs text-[#85858b]">Device</div>
+        <div className="mt-6 border-t border-white/[0.07] pt-3">
+          <div className="mb-2 px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[#847e74]">
+            Device
+          </div>
           <div className="space-y-1">
             <button
               onClick={() => setShowMobileModal(true)}
-              className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[14px] text-[#a1a1a6] hover:bg-[#19191b] hover:text-[#ededed]"
+              className="flex h-9 w-full items-center gap-2.5 rounded-xl px-2.5 text-[13.5px] text-[#b0a99e] hover:bg-white/[0.06] hover:text-[#f5f3ef]"
             >
               <span className="flex w-4 items-center justify-center">
-                <Smartphone className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
+                <Smartphone className="h-4 w-4 text-[#8f887d]" strokeWidth={1.6} />
               </span>
               <span>Connect iPhone</span>
             </button>
             <button
               onClick={() => setShowSettingsModal(true)}
-              className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[14px] text-[#a1a1a6] hover:bg-[#19191b] hover:text-[#ededed]"
+              className="flex h-9 w-full items-center gap-2.5 rounded-xl px-2.5 text-[13.5px] text-[#b0a99e] hover:bg-white/[0.06] hover:text-[#f5f3ef]"
             >
               <span className="flex w-4 items-center justify-center">
-                <Settings className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
+                <Settings className="h-4 w-4 text-[#8f887d]" strokeWidth={1.6} />
               </span>
               <span>Settings</span>
             </button>
           </div>
         </div>
+        </div>
       </aside>
 
       {/* Main Content Shell */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Bar */}
-        <header className="pt-safe sticky top-0 z-30 border-b border-[#f0b443]/[0.1] bg-[#13110f]/95 px-4 backdrop-blur-md md:px-8">
+      <div
+        className={
+          tab === 'ai'
+            ? 'relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+            : 'relative z-10 flex min-w-0 flex-1 flex-col'
+        }
+      >
+        {/* Translucent Liquid Glass Top Bar */}
+        <header className="pt-safe glass-topbar sticky top-0 z-30 px-4 md:px-8">
           <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-4">
             {/* Mobile Brand */}
             <div className="flex items-center gap-2 md:hidden">
               <StudioMark size={24} />
-              <span className="text-[15px] font-medium text-[#f3efe8]">
+              <span className="text-[15px] font-semibold tracking-[-0.01em] text-[#f5f3ef]">
                 {snapshot.settings.agency_name}
               </span>
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  liveSync ? 'bg-[#4cc38a]' : 'bg-[#e5a93c]'
+                  liveSync ? 'bg-[#43c68a] shadow-[0_0_8px_rgba(67,198,138,0.8)]' : 'bg-[#f0b94b]'
                 }`}
               />
             </div>
 
             {/* Desktop Quiet Breadcrumb */}
-            <div className="hidden items-center gap-2 text-[13px] text-[#a1a1a6] md:flex">
+            <div className="hidden items-center gap-2 text-[13px] font-medium text-[#c5beb3] md:flex">
               {(() => {
                 const activeItem = navItems.find((n) => n.id === tab);
                 const ActiveIcon = activeItem?.icon || LayoutGrid;
                 return (
                   <>
-                    <ActiveIcon className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
+                    <ActiveIcon className="h-4 w-4 text-[#f0b94b]" strokeWidth={1.6} />
                     <span>{activeItem?.label || 'Overview'}</span>
                   </>
                 );
@@ -667,26 +712,26 @@ export default function App() {
                     setJarvisFocusNonce((n) => n + 1);
                   }}
                   title="Open JARVIS Chat (Ctrl+K)"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-2.5 text-[12px] font-medium text-[#a1a1a6] transition-colors hover:border-[#f0b443]/30 hover:text-[#f3efe8]"
+                  className="glass-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium text-[#e8e2d8]"
                 >
-                  <Terminal className="h-3.5 w-3.5 text-[#f0b443]" strokeWidth={1.75} />
+                  <Terminal className="h-3.5 w-3.5 text-[#f0b94b]" strokeWidth={1.8} />
                   <span className="hidden sm:inline">Jarvis</span>
                 </button>
               )}
 
               <button
                 onClick={() => setShowMobileModal(true)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] text-[#a1a1a6] hover:text-[#ededed] md:hidden"
+                className="glass-btn flex h-9 w-9 items-center justify-center rounded-full text-[#cfc8bc] md:hidden"
                 aria-label="Connect iPhone"
               >
-                <Smartphone className="h-4 w-4" strokeWidth={1.5} />
+                <Smartphone className="h-4 w-4" strokeWidth={1.6} />
               </button>
               <button
                 onClick={() => setShowSettingsModal(true)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] text-[#a1a1a6] hover:text-[#ededed] md:hidden"
+                className="glass-btn flex h-9 w-9 items-center justify-center rounded-full text-[#cfc8bc] md:hidden"
                 aria-label="Settings"
               >
-                <Settings className="h-4 w-4" strokeWidth={1.5} />
+                <Settings className="h-4 w-4" strokeWidth={1.6} />
               </button>
               <button
                 onClick={() => {
@@ -694,9 +739,9 @@ export default function App() {
                   setShowOrderModal(true);
                 }}
                 aria-label="New order"
-                className="studio-gold-btn inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-[13px] font-semibold active:scale-[0.98]"
+                className="studio-gold-btn inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold active:scale-[0.98]"
               >
-                <Plus className="h-4 w-4" strokeWidth={2} />
+                <Plus className="h-4 w-4" strokeWidth={2.2} />
                 <span className="hidden sm:inline">New order</span>
               </button>
             </div>
@@ -704,7 +749,13 @@ export default function App() {
         </header>
 
         {/* Page View */}
-        <main className="animate-studio-enter mx-auto w-full max-w-[1440px] flex-1 p-4 pb-24 md:p-8 md:pb-12">
+        <main
+          className={
+            tab === 'ai'
+              ? 'animate-studio-enter mx-auto flex min-h-0 w-full max-w-[1160px] flex-1 flex-col overflow-hidden px-3 pt-2 pb-[calc(78px+max(10px,env(safe-area-inset-bottom)))] md:px-6 md:pt-3 md:pb-5'
+              : 'animate-studio-enter mx-auto w-full max-w-[1440px] flex-1 p-4 pb-28 md:p-8 md:pb-12'
+          }
+        >
           {tab === 'overview' && (
             <OverviewPage
               snapshot={snapshot}
@@ -799,8 +850,11 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile Bottom Tab Bar */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-[#f0b443]/[0.12] bg-[#0e0d0b]/95 backdrop-blur-md md:hidden">
+      {/* Mobile Floating Liquid Glass Dock */}
+      <nav
+        aria-label="Primary navigation"
+        className="glass-dock fixed inset-x-3 bottom-[max(10px,env(safe-area-inset-bottom))] z-40 grid grid-cols-6 rounded-[24px] p-1.5 md:hidden"
+      >
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -808,14 +862,16 @@ export default function App() {
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`relative flex flex-col items-center justify-center py-2.5 text-[11px] font-normal ${
-                active ? 'text-[#ededed]' : 'text-[#85858b]'
+              className={`relative flex flex-col items-center justify-center rounded-[18px] py-2 text-[10.5px] font-medium ${
+                active
+                  ? 'studio-nav-active text-[#f8f5ef]'
+                  : 'text-[#9e978c] hover:text-[#f5f3ef]'
               }`}
             >
-              {active && (
-                <span className="absolute top-0 h-[2px] w-6 rounded-full bg-[#e5a93c]" />
-              )}
-              <Icon className="mb-1 h-4 w-4" strokeWidth={1.5} />
+              <Icon
+                className={`mb-0.5 h-[17px] w-[17px] ${active ? 'text-[#f0b94b]' : ''}`}
+                strokeWidth={active ? 1.9 : 1.6}
+              />
               <span>{item.label}</span>
             </button>
           );
@@ -883,21 +939,21 @@ export default function App() {
         />
       )}
 
-      {/* Floating Jarvis Quick Reply Dock (when triggered outside Jarvis tab) */}
+      {/* Floating Liquid Glass Jarvis Quick Reply Dock */}
       {((agentBusy && tab !== 'ai') || chatBanner) && (
-        <div className="fixed bottom-20 left-1/2 z-50 w-[min(92vw,460px)] -translate-x-1/2 rounded-xl border border-[#f0b443]/25 bg-[#1a1714]/95 p-3.5 shadow-2xl backdrop-blur-md md:bottom-6">
+        <div className="glass-modal fixed bottom-24 left-1/2 z-50 w-[min(92vw,460px)] -translate-x-1/2 rounded-2xl p-3.5 md:bottom-6">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-1 items-start gap-2.5">
               <span
                 className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
-                  agentBusy ? 'animate-pulse bg-[#f0b443]' : 'bg-[#4cc38a]'
+                  agentBusy ? 'bg-[#f0b94b]' : 'bg-[#43c68a]'
                 }`}
               />
               <div className="min-w-0 flex-1 text-xs">
-                <div className="font-mono text-[11px] uppercase tracking-wider text-[#f0b443]">
+                <div className="font-mono text-[11px] uppercase tracking-wider text-[#b4ada2]">
                   {agentBusy ? 'JARVIS · Processing' : 'JARVIS'}
                 </div>
-                <div className="mt-1 line-clamp-3 text-[#f3efe8]">
+                <div className="mt-1 line-clamp-3 text-[#f5f3ef]">
                   {chatBanner?.text || 'Running command…'}
                 </div>
                 {chatBanner?.actions &&
@@ -914,7 +970,7 @@ export default function App() {
                             href={a.waUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex h-7 items-center gap-1 rounded-md bg-[#4cc38a]/15 px-2.5 text-[11px] font-medium text-[#4cc38a]"
+                            className="inline-flex h-7 items-center gap-1 rounded-full bg-[#43c68a]/15 px-3 text-[11px] font-medium text-[#43c68a]"
                           >
                             <ExternalLink className="h-3 w-3" />
                             Send WhatsApp ({a.client_name})
@@ -933,7 +989,7 @@ export default function App() {
                     setChatBanner(null);
                     setTab('ai');
                   }}
-                  className="rounded-md bg-[#24201b] px-2 py-1 text-[11px] text-[#b5aea3] hover:text-[#f3efe8]"
+                  className="glass-pill rounded-full px-2.5 py-1 text-[11px] text-[#d5cec2] hover:text-[#f8f5ef]"
                 >
                   Chat
                 </button>
@@ -941,7 +997,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setChatBanner(null)}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-[#8a8278] hover:text-[#f3efe8]"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-[#9c958a] hover:bg-white/[0.08] hover:text-[#f5f3ef]"
                 aria-label="Close Jarvis dock"
               >
                 <X className="h-3.5 w-3.5" />
@@ -951,12 +1007,12 @@ export default function App() {
         </div>
       )}
 
-      {/* Quiet Toast Notification */}
+      {/* Liquid Glass Toast Notification */}
       {toast && (
-        <div className="fixed bottom-20 right-4 z-[70] flex items-center gap-2 rounded-lg border border-[#ededed]/[0.1] bg-[#232325] px-3.5 py-2.5 text-xs font-normal text-[#ededed] shadow-lg md:bottom-6">
+        <div className="glass-toast fixed bottom-24 right-4 z-[70] flex items-center gap-2 rounded-full px-4 py-2 text-[12.5px] font-medium text-[#f5f3ef] md:bottom-6">
           <span
             className={`h-1.5 w-1.5 rounded-full ${
-              toast.isErr ? 'bg-[#e5484d]' : 'bg-[#4cc38a]'
+              toast.isErr ? 'bg-[#ef5b60]' : 'bg-[#43c68a]'
             }`}
           />
           <span>{toast.msg}</span>

@@ -8,7 +8,8 @@ import {
   wrapSqlJsDatabase,
 } from '../../server/dbCore.mjs';
 import { handleApiRequest } from '../../server/apiCore.mjs';
-import { getWorkspaceSnapshot } from '../../server/ledgerService.mjs';
+import { getSettingMap, getWorkspaceSnapshot } from '../../server/ledgerService.mjs';
+import { pushToGoogleSheets } from '../../server/sheetsSyncService.mjs';
 
 let sqlModulePromise = null;
 
@@ -180,6 +181,16 @@ export function createNetlifyHandler({ storeOverride = null } = {}) {
       });
 
       if (result.mutated && !importedBytesPendingSave) {
+        if (result.mutated !== 'settings_updated') {
+          const st = getSettingMap(db);
+          if (st.sheets_sync_enabled === '1' && String(st.sheets_webhook_url || '').trim()) {
+            try {
+              await pushToGoogleSheets(db);
+            } catch {
+              // Error saved in sheets_last_error; do not block ledger mutation
+            }
+          }
+        }
         currentRev += 1;
         await store.set('editdesk.db', Buffer.from(db.export()));
         await store.setJSON('meta.json', { rev: currentRev, updatedAt: new Date().toISOString() });

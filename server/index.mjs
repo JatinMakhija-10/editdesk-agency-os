@@ -7,6 +7,7 @@ import express from 'express';
 import { openDatabase, resolveDefaultDbPath } from './db.mjs';
 import { handleApiRequest, checkAuthorization } from './apiCore.mjs';
 import { getSettingMap, getWorkspaceSnapshot } from './ledgerService.mjs';
+import { pushToGoogleSheets } from './sheetsSyncService.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -160,6 +161,21 @@ export function createApp({ dbPath, distDir } = {}) {
 
   let cloudTokenCache = { url: '', pin: '', token: '' };
   let syncInFlight = false;
+  let sheetsSyncTimer = null;
+
+  const scheduleSheetsSync = () => {
+    const settings = getSettingMap(dbState.db);
+    if (settings.sheets_sync_enabled !== '1' || !String(settings.sheets_webhook_url || '').trim()) {
+      return;
+    }
+    if (sheetsSyncTimer) clearTimeout(sheetsSyncTimer);
+    sheetsSyncTimer = setTimeout(() => {
+      sheetsSyncTimer = null;
+      pushToGoogleSheets(dbState.db).catch(() => {
+        // Recorded in sheets_last_error; will retry on next mutation or manual sync
+      });
+    }, 1200);
+  };
 
   async function getCloudAuthToken(cloudUrl, cloudPin) {
     if (
@@ -371,6 +387,9 @@ export function createApp({ dbPath, distDir } = {}) {
           .prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('pending_cloud_push', '1')")
           .run();
         void runBackgroundSyncTick();
+      }
+      if (result.mutated !== 'settings_updated') {
+        scheduleSheetsSync();
       }
     }
 

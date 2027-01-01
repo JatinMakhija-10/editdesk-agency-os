@@ -80,7 +80,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
         <div className="flex items-center gap-2">
           <button
             onClick={() => onRecordPayout()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3.5 text-[13px] font-normal text-[#ededed] hover:bg-[#2a2a2d]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3.5 text-[13px] font-normal text-[#ededed] hover:bg-white/[0.13]"
           >
             <Wallet className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
             Pay editor
@@ -95,7 +95,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
                 notes: '',
               })
             }
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#ededed] px-3.5 text-[13px] font-medium text-[#0f0f10] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-white"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#f2efe9] px-3.5 text-[13px] font-medium text-[#11100e] hover:bg-white"
           >
             <Plus className="h-4 w-4" strokeWidth={1.5} />
             Add editor
@@ -108,7 +108,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
           <div
             key={ed.id}
             onClick={() => setSelectedEditor(ed)}
-            className="cursor-pointer rounded-xl border border-[#ededed]/[0.08] bg-[#19191b] p-5 hover:border-[#ededed]/20"
+            className="cursor-pointer rounded-xl glass-card p-5 hover:border-[#ededed]/20"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -129,13 +129,13 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
                   setEditingEditor(ed);
                 }}
                 aria-label={`Edit ${ed.name}`}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
               >
                 <Edit3 className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2 rounded-lg border border-[#ededed]/[0.06] bg-[#141415] p-3 text-xs">
+            <div className="mt-4 grid grid-cols-3 gap-2 rounded-lg border border-white/[0.07] bg-black/20 p-3 text-xs">
               <div>
                 <div className="text-[#85858b]">Submitted</div>
                 <div className="mt-1 font-mono font-medium tabular-nums text-[#ededed]">
@@ -186,9 +186,9 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
 
       {/* Editor Detail Modal */}
       {activeEditor && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl border border-[#ededed]/[0.08] bg-[#19191b] p-5 sm:rounded-2xl">
-            <div className="flex items-start justify-between border-b border-[#ededed]/[0.08] pb-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center glass-overlay p-0 sm:items-center sm:p-4">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl glass-modal p-5 sm:rounded-[26px]">
+            <div className="flex items-start justify-between border-b border-white/[0.10] pb-4">
               <div>
                 <h2 className="text-base font-medium text-[#ededed]">{activeEditor.name}</h2>
                 <p className="mt-0.5 text-xs text-[#85858b] tabular-nums">
@@ -199,7 +199,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
               <button
                 onClick={() => setSelectedEditor(null)}
                 aria-label="Close"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
@@ -207,7 +207,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
 
             <div className="mt-4">
               {activeEditor.unallocated_advance > 0 && (
-                <div className="mb-4 rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-3.5 text-xs">
+                <div className="mb-4 rounded-xl border border-white/[0.10] bg-black/25 p-3.5 text-xs">
                   <div className="font-medium text-[#e5a93c]">
                     Unallocated editor advance ({formatINR(activeEditor.unallocated_advance)})
                   </div>
@@ -265,7 +265,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
                 )}
               </div>
 
-              <div className="max-h-72 divide-y divide-[#ededed]/[0.06] overflow-y-auto rounded-lg border border-[#ededed]/[0.08] bg-[#141415]">
+              <div className="max-h-72 divide-y divide-white/[0.07] overflow-y-auto rounded-lg border border-white/[0.10] bg-black/25">
                 {snapshot.orders
                   .filter((o) => o.editor_id === activeEditor.id)
                   .map((o) => (
@@ -275,7 +275,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
                         setSelectedEditor(null);
                         onOpenOrder(o);
                       }}
-                      className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs hover:bg-[#232325]/60"
+                      className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs hover:bg-white/[0.065]"
                     >
                       <div>
                         <span className="font-mono text-[#ededed]">{o.order_code}</span>{' '}
@@ -299,9 +299,9 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <form
             onSubmit={handleSaveEditor}
-            className="w-full max-w-md space-y-3 rounded-2xl border border-[#ededed]/[0.08] bg-[#19191b] p-5"
+            className="w-full max-w-md space-y-3 rounded-2xl glass-card p-5"
           >
-            <div className="flex items-center justify-between border-b border-[#ededed]/[0.08] pb-3">
+            <div className="flex items-center justify-between border-b border-white/[0.10] pb-3">
               <h2 className="text-base font-medium text-[#ededed]">
                 {editingEditor.id ? 'Edit editor' : 'Add editor'}
               </h2>
@@ -309,7 +309,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
                 type="button"
                 onClick={() => setEditingEditor(null)}
                 aria-label="Close"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
@@ -320,7 +320,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
                 required
                 value={editingEditor.name || ''}
                 onChange={(e) => setEditingEditor({ ...editingEditor, name: e.target.value })}
-                className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
               />
             </div>
             <div className="grid grid-cols-2 gap-2.5">
@@ -329,7 +329,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
                 <input
                   value={editingEditor.phone || ''}
                   onChange={(e) => setEditingEditor({ ...editingEditor, phone: e.target.value })}
-                  className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                  className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
                 />
               </div>
               <div>
@@ -339,7 +339,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
                   onChange={(e) =>
                     setEditingEditor({ ...editingEditor, specialty: e.target.value })
                   }
-                  className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                  className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
                 />
               </div>
             </div>
@@ -355,7 +355,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
                       default_rate_shorts: e.target.value ? Number(e.target.value) : null,
                     })
                   }
-                  className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                  className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
                 />
               </div>
               <div>
@@ -369,7 +369,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
                       default_rate_video: e.target.value ? Number(e.target.value) : null,
                     })
                   }
-                  className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed]"
+                  className="h-9 w-full rounded-lg border border-white/[0.10] bg-black/25 px-3 text-[13px] text-[#ededed]"
                 />
               </div>
             </div>
@@ -382,12 +382,12 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
               />
               Owner or self-completed work (defaults cost to ₹0)
             </label>
-            <div className="flex items-center justify-between gap-2 border-t border-[#ededed]/[0.08] pt-3">
+            <div className="flex items-center justify-between gap-2 border-t border-white/[0.10] pt-3">
               {editingEditor.id ? (
                 <button
                   type="button"
                   onClick={() => handleDeleteEditor(editingEditor.id!)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#e5484d] hover:bg-[#2a2a2d]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3 text-xs text-[#e5484d] hover:bg-white/[0.13]"
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                   Delete
@@ -399,7 +399,7 @@ export const EditorsPage: React.FC<EditorsPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingEditor(null)}
-                  className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3.5 text-xs text-[#ededed]"
+                  className="h-9 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3.5 text-xs text-[#ededed]"
                 >
                   Cancel
                 </button>

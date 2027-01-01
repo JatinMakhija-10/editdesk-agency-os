@@ -118,7 +118,8 @@ test('HTTP API: PIN auth on remote requests, workspace fetch, order create, lump
     assert.ok(syn14);
     assert.equal(syn14.category, 'Static Ads');
     assert.equal(syn14.amount, 10000);
-    assert.ok(syn14.editor_id != null);
+    assert.equal(syn14.editor_id, null);
+    assert.equal(syn14.editor_cost, 0);
 
     // Save free provider keys safely without exposing raw keys in workspace snapshot
     const setResp = await fetch(`${baseUrl}/api/settings`, {

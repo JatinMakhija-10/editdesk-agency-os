@@ -1,15 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUp,
   Check,
   Copy,
   ExternalLink,
-  Layers,
+  Plus,
   RotateCcw,
-  Send,
-  Sparkles,
-  Terminal,
   Trash2,
-  Zap,
+  X,
 } from 'lucide-react';
 import { api, formatINR, ORDER_CATEGORIES, PRODUCTION_STAGES, todayIso } from '../api';
 import type {
@@ -41,41 +39,48 @@ interface AiAssistantPageProps {
   focusNonce?: number;
 }
 
-const PROMPT_GROUPS: { group: string; items: string[] }[] = [
+const HERO_PILLS: { label: string; prompt: string }[] = [
+  { label: 'Brief me', prompt: 'brief me' },
+  { label: 'Unpaid', prompt: 'who owes me money?' },
+  { label: 'Unassigned', prompt: 'unassigned orders' },
+  { label: 'Open sheet', prompt: 'open sheet' },
+];
+
+const QUICK_MENU: { label: string; items: { title: string; command: string }[] }[] = [
   {
-    group: 'Quick Orders (Keywords)',
+    label: 'Orders',
     items: [
-      'shilpa morning routine rohan 600',
-      'bloom care skincare reel',
-      'zara | product launch video | kabir | 2k',
-      'shilpa reel hair care 800 unassigned',
+      { title: 'Order + exact editor pay', command: 'shilpa launch reel 1000 aryan 450' },
+      { title: 'Rate pending order', command: 'shilpa morning routine reel' },
+      { title: 'Unassigned order', command: 'adarsh reel 500 unassigned' },
+      { title: 'Pipe shorthand', command: 'sam | podcast edit | 1400 | ayan | 600' },
     ],
   },
   {
-    group: 'Find & Check',
+    label: 'Update',
     items: [
-      'brief me',
-      'orders by shilpa',
-      'unassigned orders',
-      'who owes me money?',
+      { title: 'Set editor pay', command: 'SYN0001 ayan 500' },
+      { title: 'Client + editor price', command: 'SYN0001 price 1000 editor cost 450' },
+      { title: 'Mark delivered', command: 'mark last order delivered' },
+      { title: 'Delete order', command: 'delete SYN0001' },
     ],
   },
   {
-    group: 'Update & Payments',
+    label: 'Money',
     items: [
-      'mark last order delivered',
-      'bloom care sent 5k',
-      'paid rohan 1750',
-      'remind bloom care',
+      { title: 'Who owes me?', command: 'who owes me money?' },
+      { title: 'Editor payouts due', command: 'who to pay' },
+      { title: 'Record client payment', command: 'shilpa sent 1000' },
+      { title: 'Send WhatsApp reminder', command: 'remind shilpa' },
     ],
   },
   {
-    group: 'App Control',
+    label: 'Sheet',
     items: [
-      'show unpaid orders',
-      'open board',
-      'open finances',
-      'what can you do?',
+      { title: 'Open Syntra - 2027', command: 'open sheet' },
+      { title: 'View 2026 Archive', command: 'open 2026 sheet' },
+      { title: 'Sync 2027 Sheet', command: 'sync sheet' },
+      { title: 'Daily briefing', command: 'brief me' },
     ],
   },
 ];
@@ -86,15 +91,19 @@ function formatActionChipLabel(act: AgentAction): string {
     case 'navigate':
       return `Opened ${act.tab}`;
     case 'open_modal':
-      return `Modal · ${act.modal.replace('_', ' ')}`;
+      return `Opened ${act.modal.replace('_', ' ')}`;
     case 'whatsapp_reminder':
       return `WhatsApp · ${act.client_name}`;
     case 'export_data':
       return `Exported ${act.format.toUpperCase()}`;
     case 'sync_cloud':
       return 'Synced to cloud';
+    case 'sync_sheet':
+      return 'Synced to Sheet';
+    case 'open_sheet':
+      return 'Opened Sheet';
     default:
-      return 'Action run';
+      return 'Done';
   }
 }
 
@@ -103,14 +112,17 @@ function renderFormattedText(text: string): React.ReactNode {
   return parts.map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**')) {
       return (
-        <strong key={i} className="font-medium text-white">
+        <strong key={i} className="font-semibold text-[#fffaf0]">
           {part.slice(2, -2)}
         </strong>
       );
     }
     if (part.startsWith('`') && part.endsWith('`')) {
       return (
-        <code key={i} className="rounded bg-[#24201b] px-1.5 py-0.5 font-mono text-[12px] text-[#f0b443]">
+        <code
+          key={i}
+          className="rounded-md border border-[#f0b94b]/20 bg-[#f0b94b]/10 px-1.5 py-0.5 font-mono text-[12px] text-[#f7cc6c]"
+        >
           {part.slice(1, -1)}
         </code>
       );
@@ -126,6 +138,10 @@ function parseQuickNumber(text: string): number | null {
   if (!Number.isFinite(n)) return null;
   return rupee[2] ? Math.round(n * 1000 * 100) / 100 : Math.round(n * 100) / 100;
 }
+
+const inputCls =
+  'glass-input h-10 w-full rounded-xl px-3 text-[16px] placeholder-[#8c857b] sm:h-9 sm:text-[13px]';
+const labelCls = 'mb-1 block text-[11px] font-medium text-[#a39a8e]';
 
 export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
   snapshot,
@@ -148,27 +164,36 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
   const [prompt, setPrompt] = useState(initialPrompt);
   const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
-  const [activePresetGroup, setActivePresetGroup] = useState(0);
+  const [showQuickMenu, setShowQuickMenu] = useState(false);
+  const [activeMenuTab, setActiveMenuTab] = useState(0);
+  const [draftOnly, setDraftOnly] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (initialPrompt.trim()) {
-      setPrompt(initialPrompt);
-    }
+    if (initialPrompt.trim()) setPrompt(initialPrompt);
   }, [initialPrompt]);
 
   useEffect(() => {
-    if (focusNonce > 0) {
-      inputRef.current?.focus();
-    }
+    if (focusNonce > 0) inputRef.current?.focus();
   }, [focusNonce]);
 
+  // Auto-grow composer cleanly (max 120px) without a raw resize handle
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(120, el.scrollHeight)}px`;
+  }, [prompt]);
+
   const chronologicalLog = useMemo(() => [...sessionLog].reverse(), [sessionLog]);
+  const hasConversation = chronologicalLog.length > 0 || pendingDrafts.length > 0 || busy;
 
   useEffect(() => {
-    threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [chronologicalLog.length, pendingDrafts.length, busy]);
+    if (hasConversation) {
+      threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [chronologicalLog.length, pendingDrafts.length, busy, hasConversation]);
 
   const handleConfirmAll = async () => {
     if (pendingDrafts.length === 0) return;
@@ -195,7 +220,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
             amount: Number(d.amount),
             method: d.method || 'UPI',
             mode: d.mode || 'fifo',
-            notes: d.notes || 'Added via JARVIS chat',
+            notes: d.notes || 'Added via Jarvis',
           });
           latestSnap = res.snapshot;
         } else if (d.type === 'editor_payout') {
@@ -206,7 +231,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
             amount: Number(d.amount),
             method: d.method || 'UPI',
             mode: d.mode || 'fifo',
-            notes: d.notes || 'Added via JARVIS chat',
+            notes: d.notes || 'Added via Jarvis',
           });
           latestSnap = res.snapshot;
         } else if (d.type === 'expense') {
@@ -235,10 +260,10 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       const deletedCount = otherDrafts.filter((d) => d.type === 'order_delete').length;
       const summaryMsg =
         deletedCount > 0 && orderDrafts.length === 0
-          ? `Deleted ${deletedCount} order(s) from ledger`
+          ? `Deleted ${deletedCount} order(s)`
           : orderDrafts.length > 0 && latestCode
-          ? `Saved ${orderDrafts.length} order(s) — latest code ${latestCode}`
-          : `Executed ${savedCount} action(s) on ledger`;
+          ? `Saved ${orderDrafts.length} order(s) · ${latestCode}`
+          : `Saved ${savedCount} update(s)`;
 
       onRefresh(latestSnap);
       onClearDrafts();
@@ -280,36 +305,52 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       changes.push(`client → **${patch.client_name}**`);
     }
 
+    const matchedEd = /\b(unassigned|no\s+editor|without\s+editor)\b/i.test(lower)
+      ? null
+      : snapshot.editors.find((e) =>
+          new RegExp(`\\b${e.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(lower)
+        ) || null;
+
     if (/\b(unassigned|no\s+editor|without\s+editor)\b/i.test(lower)) {
       patch.editor_id = null;
       patch.editor_name = '';
       patch.editor_cost = 0;
       changes.push('editor → **Unassigned**');
-    } else {
-      const ed = snapshot.editors.find((e) =>
-        new RegExp(`\\b${e.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(lower)
-      );
-      if (ed && !/\b(paid|pay)\b/i.test(lower)) {
-        patch.editor_id = ed.id;
-        patch.editor_name = ed.name;
-        if (ed.is_self) patch.editor_cost = 0;
-        changes.push(`editor → **${ed.name}**`);
-      }
+    } else if (matchedEd && !/\b(paid|pay\s+out|payout)\b/i.test(lower)) {
+      patch.editor_id = matchedEd.id;
+      patch.editor_name = matchedEd.name;
+      if (matchedEd.is_self) patch.editor_cost = 0;
+      changes.push(`editor → **${matchedEd.name}**`);
     }
 
-    if (/\b(?:editor\s+cost|cost|fee)\s*(?:is|=|:)?\s*(?:₹|rs\.?)?\s*[\d,]+/i.test(lower)) {
-      const n = parseQuickNumber(q);
+    const edCostMatch = q.match(/\b(?:editor(?:'s)?\s+(?:cost|price|fee|pay|rate)|pay\s+(?:editor|[a-z]+)|cost|fee)\s*(?:is|=|:|of|to)?\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?\s*k?)/i);
+    const clientPriceMatch = q.match(/\b(?:client(?:'s)?\s+(?:price|amount|rate)|price|amount|rate|charge|bill)\s*(?:is|=|:|of)?\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?\s*k?)/i);
+    if (edCostMatch) {
+      const n = parseQuickNumber(edCostMatch[1]);
       if (n !== null) {
         patch.editor_cost = n;
-        changes.push(`editor cost → **${formatINR(n)}**`);
+        changes.push(`editor pay → **${formatINR(n)}**`);
       }
-    } else if (/^(?:assign(?:ed)?\s*(?:to\s*)?)?[a-z\s]*?(?:₹|rs\.?|inr)?\s*[\d,]+(?:\.\d+)?\s*k?$/i.test(lower) && !titleMatch && !clientMatch) {
+    }
+    if (clientPriceMatch && !/\beditor\b/i.test(q.slice(Math.max(0, (clientPriceMatch.index ?? 0) - 8), (clientPriceMatch.index ?? 0) + 10))) {
+      const n = parseQuickNumber(clientPriceMatch[1]);
+      if (n !== null) {
+        patch.amount = n;
+        changes.push(`client price → **${formatINR(n)}**`);
+      }
+    }
+    if (!edCostMatch && !clientPriceMatch && !titleMatch && !clientMatch) {
       const numMatch = q.match(/(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)\s*(k)?/i);
       if (numMatch) {
         const val = parseQuickNumber(numMatch[0]);
         if (val !== null) {
-          patch.amount = val;
-          changes.push(`price → **${formatINR(val)}**`);
+          if (matchedEd) {
+            patch.editor_cost = val;
+            changes.push(`editor pay → **${formatINR(val)}**`);
+          } else {
+            patch.amount = val;
+            changes.push(`client price → **${formatINR(val)}**`);
+          }
         }
       }
     }
@@ -341,7 +382,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       {
         id: `${Date.now()}-a`,
         role: 'assistant',
-        text: `Updated draft (${changes.join(' · ')}): **${updated.client_name || 'Select client'}** · **${updated.title}** · ${updated.editor_name || 'Unassigned'} · ${updated.amount != null ? formatINR(updated.amount) : 'Rate Pending'}. Type \`save\` to confirm.`,
+        text: `Updated (${changes.join(' · ')}): **${updated.client_name || 'Pick client'}** · **${updated.title}** · ${updated.editor_name || 'Unassigned'} (pay ${formatINR(updated.editor_cost || 0)}) · ${updated.amount != null ? formatINR(updated.amount) : 'Rate Pending'}. Say \`save\` to confirm.`,
         timestamp: nowTime,
         mode: 'jarvis',
       },
@@ -355,10 +396,11 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
     return true;
   };
 
-  const handleSend = async (textOverride?: string, autoExecute = false) => {
+  const handleSend = async (textOverride?: string, forceDraft = false) => {
     const q = (textOverride ?? prompt).trim();
     if (!q) return;
     setSavedBanner(null);
+    setShowQuickMenu(false);
     if (!textOverride) setPrompt('');
 
     if (pendingDrafts.length > 0) {
@@ -368,15 +410,14 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       }
       if (/^(?:no|nope|cancel|discard|nevermind|stop|clear)$/i.test(q)) {
         onClearDrafts();
-        onNotify('Discarded pending drafts');
+        onNotify('Discarded draft');
         return;
       }
-      if (tryRefinePendingOrderDraft(q)) {
-        return;
-      }
+      if (tryRefinePendingOrderDraft(q)) return;
     }
 
-    await onRunCommand(q, { autoExecute });
+    const shouldAuto = !forceDraft && !draftOnly && autoRun;
+    await onRunCommand(q, { autoExecute: shouldAuto });
   };
 
   const splitPackageDraft = (idx: number) => {
@@ -397,7 +438,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       auto_filled_fields: [],
     }));
     onUpdateDrafts((prev) => [...prev.slice(0, idx), ...expanded, ...prev.slice(idx + 1)]);
-    onNotify(`Split into ${count} individual ${baseLabel} orders`);
+    onNotify(`Split into ${count} orders`);
   };
 
   const updateDraft = (idx: number, patch: any) => {
@@ -408,816 +449,838 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
     onUpdateDrafts((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  const hasSheetLinked = Boolean(snapshot.settings.sheets_spreadsheet_url);
+
   return (
-    <div className="flex flex-col gap-4 pb-8">
-      {/* JARVIS Chat Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <img
-              src="/logo.png"
-              alt="SYN Studio"
-              className="h-7 w-7 object-contain drop-shadow-[0_2px_8px_rgba(240,180,67,0.3)]"
-            />
-            <h1 className="text-[28px] font-normal leading-[1.15] tracking-[-0.02em] text-[#f3efe8]">
-              JARVIS
-            </h1>
-            <span className="rounded-md border border-[#f0b443]/25 bg-[#1b1814] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#f0b443]">
-              Chat &amp; Shorthand
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {/* Minimal header strip */}
+      <div className="relative z-10 mx-auto flex w-full max-w-2xl shrink-0 items-center justify-between gap-2 pb-2 pt-1">
+        <div className="flex items-center gap-2.5">
+          <img
+            src="/logo.png"
+            alt="SYN Studio"
+            className="h-5 w-5 object-contain"
+          />
+          <span className="text-[15px] font-medium tracking-[-0.015em] text-[#f2efe9]">
+            Jarvis
+          </span>
+          {hasSheetLinked && (
+            <span
+              title={`Linked to Syntra - ${snapshot.settings.sheets_sync_year || '2027'}`}
+              className="hidden items-center gap-1.5 rounded-full glass-card px-2.5 py-0.5 text-[11px] text-[#a8a196] sm:inline-flex"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[#3eb47b]" />
+              {snapshot.settings.sheets_sync_year || '2027'} sheet linked
             </span>
-          </div>
-          <p className="mt-1.5 text-[13px] text-[#8a8278]">
-            Type short keyword orders like <span className="font-mono text-[#b5aea3]">shilpa morning routine rohan 600</span> or <span className="font-mono text-[#b5aea3]">bloom | skincare | unassigned</span>
-          </p>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => handleSend('Brief me', true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-xs text-[#f3efe8] hover:bg-[#24201b] disabled:opacity-50"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-[#f0b443]" strokeWidth={1.6} />
-            Brief me
-          </button>
-
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => onSetAutoRun(!autoRun)}
-            title="When enabled, complete orders and commands save immediately"
-            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition ${
               autoRun
-                ? 'border-[#f0b443]/30 bg-[#f0b443]/10 text-[#f3efe8]'
-                : 'border-[#ededed]/[0.08] bg-[#1a1714] text-[#8a8278]'
+                ? 'border-[#e5ad43]/35 bg-[#e5ad43]/10 text-[#e5ad43]'
+                : 'border-white/[0.08] bg-white/[0.045] backdrop-blur-xl text-[#a8a196] hover:text-[#f2efe9]'
             }`}
           >
-            <Zap
-              className={`h-3.5 w-3.5 ${autoRun ? 'text-[#f0b443]' : 'text-[#8a8278]'}`}
-              strokeWidth={1.6}
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${autoRun ? 'bg-[#e5ad43]' : 'bg-[#78726a]'}`}
             />
-            <span>Auto-save {autoRun ? 'on' : 'off'}</span>
+            <span>Auto-save</span>
           </button>
 
-          <span className="rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 py-1.5 font-mono text-[11px] text-[#b5aea3]">
-            {snapshot.settings.ready_providers &&
-            snapshot.settings.ready_providers.length > 0 &&
-            snapshot.settings.ai_provider !== 'offline'
-              ? `${snapshot.settings.ai_provider} · ${snapshot.settings.ready_providers.join(' + ')}`
-              : 'Offline Jarvis'}
-          </span>
-        </div>
-      </div>
-
-      {/* Confirmation Banner */}
-      {savedBanner && (
-        <div className="flex items-center justify-between rounded-xl border border-[#4cc38a]/25 bg-[#1a1714] px-4 py-2.5 text-xs text-[#f3efe8]">
-          <div className="flex items-center gap-2">
-            <Check className="h-4 w-4 text-[#4cc38a]" strokeWidth={1.5} />
-            <span>{savedBanner}</span>
-          </div>
-          <button onClick={() => setSavedBanner(null)} className="text-[#8a8278] hover:text-[#f3efe8]">
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Chronological Conversation Thread */}
-      <div className="studio-card flex min-h-[300px] max-h-[52vh] flex-col overflow-hidden rounded-2xl">
-        <div className="flex items-center justify-between border-b border-[#ededed]/[0.06] px-4 py-2.5">
-          <div className="flex items-center gap-2 font-mono text-[11px] text-[#8a8278]">
-            <span>SESSION THREAD</span>
-            {chronologicalLog.length > 0 && (
-              <span className="rounded bg-[#24201b] px-1.5 py-0.5 text-[#b5aea3]">
-                {chronologicalLog.length}
-              </span>
-            )}
-          </div>
           {chronologicalLog.length > 0 && (
             <button
               type="button"
               onClick={onClearLog}
-              className="inline-flex items-center gap-1 text-xs text-[#8a8278] hover:text-[#f3efe8]"
+              aria-label="New chat"
+              title="Clear thread"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full glass-card text-[#a8a196] hover:bg-white/[0.08] hover:text-[#f2efe9]"
             >
-              <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
-              Clear thread
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           )}
         </div>
+      </div>
 
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
-          {chronologicalLog.length === 0 ? (
-            <div className="flex h-full min-h-[210px] flex-col items-center justify-center gap-3 text-center">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#f0b443]/25 bg-[#f0b443]/10">
-                <Sparkles className="h-4 w-4 text-[#f0b443]" strokeWidth={1.75} />
-              </div>
-              <div>
-                <div className="text-sm font-medium text-[#f3efe8]">JARVIS Chat ready</div>
-                <p className="mt-1 max-w-lg text-xs text-[#8a8278]">
-                  Drop short keyword messages like <span className="font-mono text-[#b5aea3]">shilpa skincare reel rohan 600</span> or <span className="font-mono text-[#b5aea3]">bloom | launch video | unassigned</span>. Follow up with <span className="font-mono text-[#b5aea3]">rohan 600</span> or <span className="font-mono text-[#b5aea3]">save</span>.
+      {/* Saved Toast Banner */}
+      {savedBanner && (
+        <div className="relative z-10 mx-auto mb-2 flex w-full max-w-2xl shrink-0 items-center justify-between rounded-2xl border border-[#43c68a]/30 bg-[#43c68a]/12 px-4 py-2 text-[12px] text-[#dff7ea] backdrop-blur-xl">
+          <div className="flex items-center gap-2">
+            <Check className="h-3.5 w-3.5 text-[#4cc38a]" strokeWidth={2.2} />
+            <span>{savedBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSavedBanner(null)}
+            className="text-[#8fb9a2] hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Main Scrollable Stage — Hero Orb OR Conversation Thread */}
+      <div className="no-scrollbar relative z-10 min-h-0 flex-1 overflow-y-auto px-0.5 py-2">
+        <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col">
+          {!hasConversation ? (
+            /* ---- Clean executive empty state ---- */
+            <div className="flex flex-1 flex-col items-center justify-center gap-5 py-4 text-center sm:gap-6">
+              <button
+                type="button"
+                onClick={() => inputRef.current?.focus()}
+                aria-label="Focus Jarvis input"
+                className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/[0.09] bg-white/[0.045] backdrop-blur-xl hover:border-white/[0.16] focus:outline-none sm:h-18 sm:w-18"
+              >
+                <img src="/logo.png" alt="SYN Studio" className="h-9 w-9 object-contain sm:h-10 sm:w-10" />
+              </button>
+
+              <div className="space-y-1.5 px-4">
+                <h1 className="text-[24px] font-medium leading-tight tracking-[-0.025em] text-[#f2efe9] sm:text-[30px]">
+                  What can I help with?
+                </h1>
+                <p className="mx-auto max-w-xl text-[13px] leading-relaxed text-[#78726a] sm:text-[14px]">
+                  Orders, exact editor pay, dues &amp; Syntra&nbsp;-&nbsp;{snapshot.settings.sheets_sync_year || '2027'}
                 </p>
               </div>
-              <div className="mt-1 flex flex-wrap justify-center gap-1.5">
-                {['brief me', 'orders by shilpa', 'unassigned orders', 'what can you do?'].map((q) => (
+
+              {/* Minimal typographic action pills — swipeable on phone, single row on desktop */}
+              <div className="no-scrollbar flex w-full max-w-2xl items-center justify-start gap-2 overflow-x-auto px-2 sm:flex-wrap sm:justify-center">
+                {HERO_PILLS.map((pill) => (
                   <button
-                    key={q}
+                    key={pill.label}
                     type="button"
-                    onClick={() => handleSend(q, autoRun)}
-                    className="rounded-lg border border-[#ededed]/[0.08] bg-[#13110f] px-3 py-1.5 text-xs text-[#b5aea3] hover:border-[#f0b443]/40 hover:text-[#f3efe8]"
+                    onClick={() => handleSend(pill.prompt)}
+                    className="inline-flex h-9 shrink-0 items-center rounded-full glass-card px-4 text-[13px] font-normal text-[#d8d1c5] hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white active:scale-[0.98]"
                   >
-                    {q}
+                    {pill.label}
                   </button>
                 ))}
               </div>
             </div>
           ) : (
-            chronologicalLog.map((item) =>
-              item.role === 'user' ? (
-                <div key={item.id} className="flex justify-end">
-                  <div className="max-w-[85%] rounded-2xl rounded-br-sm border border-[#ededed]/[0.08] bg-[#24201b] px-3.5 py-2.5 text-[13px] text-[#f3efe8]">
-                    <div className="flex items-center justify-end gap-1.5 text-[10px] text-[#8a8278]">
-                      <span>You · {item.timestamp}</span>
+            /* ---- Conversation Thread ---- */
+            <div className="flex flex-1 flex-col gap-3.5 pb-3">
+              {chronologicalLog.map((item) =>
+                item.role === 'user' ? (
+                  <div key={item.id} className="flex justify-end">
+                    <div className="max-w-[82%] rounded-[20px] rounded-br-[6px] border border-white/[0.14] bg-white/[0.09] px-4 py-2.5 text-[14px] leading-snug text-[#f5f3ef] shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-xl sm:max-w-[74%]">
+                      <div className="whitespace-pre-line">{item.text}</div>
                     </div>
-                    <div className="mt-1 whitespace-pre-line leading-relaxed">{item.text}</div>
                   </div>
-                </div>
-              ) : (
-                <div key={item.id} className="flex justify-start">
-                  <div className="max-w-[92%] rounded-2xl rounded-bl-sm border border-[#ededed]/[0.08] bg-[#13110f] px-4 py-3 text-xs">
-                    <div className="flex items-center justify-between gap-4 text-[10px] text-[#8a8278]">
-                      <span className="inline-flex items-center gap-1.5 font-mono uppercase tracking-wider text-[#f0b443]">
-                        <Sparkles className="h-3 w-3" strokeWidth={1.75} />
-                        JARVIS {item.mode ? `· ${item.mode}` : ''}
-                      </span>
-                      <span className="font-mono tabular-nums">{item.timestamp}</span>
+                ) : (
+                  <div key={item.id} className="flex items-start gap-2.5">
+                    <div className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md glass-card">
+                      <img src="/logo.png" alt="" className="h-3.5 w-3.5 object-contain" />
                     </div>
+                    <div className="min-w-0 max-w-[88%] rounded-[20px] rounded-tl-[6px] glass-card px-4 py-3 text-[14px] leading-relaxed text-[#f2efe9] sm:max-w-[82%]">
+                      <div className="whitespace-pre-line">{renderFormattedText(item.text)}</div>
 
-                    <div className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-[#f3efe8]">
-                      {renderFormattedText(item.text)}
-                    </div>
-
-                    {item.actions && item.actions.length > 0 && (
-                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                        {item.actions.map((act, idx) =>
-                          act.type === 'whatsapp_reminder' ? (
-                            <div key={idx} className="flex flex-wrap items-center gap-2">
+                      {item.actions && item.actions.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                          {item.actions.map((act, idx) =>
+                            act.type === 'whatsapp_reminder' ? (
+                              <React.Fragment key={idx}>
+                                <a
+                                  href={act.waUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#3eb47b]/30 bg-[#3eb47b]/10 px-3 text-[12px] font-medium text-[#5ad098] hover:bg-[#3eb47b]/18"
+                                >
+                                  <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                                  WhatsApp {act.client_name}
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(act.message);
+                                    onNotify('Copied reminder text');
+                                  }}
+                                  className="inline-flex h-8 items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.08] px-3 text-[12px] text-[#a8a196] hover:text-white"
+                                >
+                                  <Copy className="h-3 w-3" strokeWidth={1.5} />
+                                  Copy
+                                </button>
+                              </React.Fragment>
+                            ) : act.type === 'open_sheet' ? (
                               <a
-                                href={act.waUrl}
+                                key={idx}
+                                href={
+                                  act.url ||
+                                  snapshot.settings.sheets_spreadsheet_url ||
+                                  'https://docs.google.com/spreadsheets/d/1j4EvYPNuIJclRkiN75GtOdu-ARrEI--FPZZSZiC91Ug/edit'
+                                }
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[#4cc38a]/15 px-2.5 text-[11px] font-medium text-[#4cc38a] hover:bg-[#4cc38a]/25"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#3eb47b]/30 bg-[#3eb47b]/10 px-3 text-[12px] font-medium text-[#5ad098] hover:bg-[#3eb47b]/18"
                               >
-                                <ExternalLink className="h-3 w-3" />
-                                Send WhatsApp to {act.client_name}
+                                <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                                {formatActionChipLabel(act)}
                               </a>
+                            ) : (
+                              <span
+                                key={idx}
+                                className="inline-flex h-7 items-center gap-1 rounded-full border border-[#3eb47b]/25 bg-[#3eb47b]/10 px-2.5 text-[11px] font-medium text-[#5ad098]"
+                              >
+                                <Check className="h-3 w-3" strokeWidth={1.75} />
+                                {formatActionChipLabel(act)}
+                              </span>
+                            )
+                          )}
+                        </div>
+                      )}
+
+                      <div className="mt-1.5 flex items-center gap-2 text-[10.5px] text-[#7f776c]">
+                        {item.autoExecuted && (
+                          <span className="inline-flex items-center gap-1 text-[#6dd8a4]">
+                            <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
+                            Saved
+                          </span>
+                        )}
+                        <span className="tabular-nums">{item.timestamp}</span>
+                      </div>
+                    </div>
+                  </div>
+                )
+              )}
+
+              {/* Pending Confirmation Draft Sheet */}
+              {pendingDrafts.length > 0 && (
+                <div className="siri-glass space-y-3.5 rounded-[24px] p-4 sm:p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-[14px] font-medium text-[#faf6ee]">
+                        Confirm {pendingDrafts.length === 1 ? 'draft' : `${pendingDrafts.length} drafts`}
+                      </div>
+                      {lastResponse?.warnings && lastResponse.warnings.length > 0 && (
+                        <div className="mt-0.5 text-[12px] text-[#f6c356]">
+                          {lastResponse.warnings[0]}
+                        </div>
+                      )}
+                    </div>
+                    <span className="hidden rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] text-[#a39a8e] sm:inline">
+                      Reply &quot;ayan 300&quot; or &quot;save&quot;
+                    </span>
+                  </div>
+
+                  <div className="space-y-3">
+                    {pendingDrafts.map((d, idx) => (
+                      <div
+                        key={idx}
+                        className="space-y-3 rounded-2xl border border-white/[0.09] bg-black/28 p-3.5 text-xs backdrop-blur-md"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${
+                                d.type === 'order_delete'
+                                  ? 'bg-[#e5484d]/15 text-[#ff8a8e]'
+                                  : 'bg-[#f0b443]/15 text-[#f6c866]'
+                              }`}
+                            >
+                              {d.type.replace('_', ' ')}
+                            </span>
+                            {d.type === 'order' && d.quantity > 1 && d.amount > 0 && (
+                              <span className="rounded-full bg-[#4cc38a]/12 px-2.5 py-0.5 font-mono text-[11px] text-[#6dd8a4]">
+                                {d.quantity} × {formatINR(d.unit_rate || d.amount / d.quantity)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {d.type === 'order' && d.quantity > 1 && (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(act.message);
-                                  onNotify('Copied reminder text');
-                                }}
-                                className="inline-flex h-7 items-center gap-1 rounded-md border border-[#ededed]/[0.08] bg-[#1a1714] px-2 text-[11px] text-[#b5aea3] hover:text-[#f3efe8]"
+                                onClick={() => splitPackageDraft(idx)}
+                                className="inline-flex h-7 items-center rounded-full border border-white/[0.08] bg-white/[0.08] px-2.5 text-[11px] text-[#e8e1d5] hover:bg-[#28241f]"
                               >
-                                <Copy className="h-3 w-3" />
-                                Copy text
+                                Split {d.quantity}
                               </button>
-                            </div>
-                          ) : (
-                            <span
-                              key={idx}
-                              className="inline-flex items-center gap-1 rounded-md border border-[#4cc38a]/25 bg-[#4cc38a]/10 px-2 py-0.5 text-[11px] text-[#4cc38a]"
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => removeDraft(idx)}
+                              aria-label="Remove draft"
+                              className="flex h-7 w-7 items-center justify-center rounded-full text-[#8a8278] hover:bg-[#e5484d]/15 hover:text-[#ff8a8e]"
                             >
-                              <Check className="h-3 w-3" />
-                              {formatActionChipLabel(act)}
-                            </span>
-                          )
+                              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            </button>
+                          </div>
+                        </div>
+
+                        {d.type === 'order' && (
+                          <div className="space-y-2.5">
+                            {!d.client_id && snapshot.clients.length > 0 && (
+                              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
+                                {snapshot.clients.slice(0, 8).map((c) => (
+                                  <button
+                                    key={c.id}
+                                    type="button"
+                                    onClick={() => updateDraft(idx, { client_id: c.id, client_name: c.name })}
+                                    className="shrink-0 rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[#c7beb2] hover:border-[#f0b443]/40 hover:text-white"
+                                  >
+                                    {c.name}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                              <div>
+                                <label className={labelCls}>Client</label>
+                                <input
+                                  list="ai-clients-list"
+                                  value={d.client_name || ''}
+                                  onChange={(e) => {
+                                    const found = snapshot.clients.find(
+                                      (c) => c.name.toLowerCase() === e.target.value.toLowerCase()
+                                    );
+                                    updateDraft(idx, {
+                                      client_name: e.target.value,
+                                      client_id: found?.id ?? null,
+                                    });
+                                  }}
+                                  className={inputCls}
+                                />
+                                <datalist id="ai-clients-list">
+                                  {snapshot.clients.map((c) => (
+                                    <option key={c.id} value={c.name} />
+                                  ))}
+                                </datalist>
+                              </div>
+
+                              <div className="sm:col-span-2">
+                                <label className={labelCls}>Title / deliverable</label>
+                                <input
+                                  value={d.title || ''}
+                                  onChange={(e) => updateDraft(idx, { title: e.target.value })}
+                                  className={inputCls}
+                                />
+                              </div>
+
+                              <div>
+                                <label className={labelCls}>Category</label>
+                                <select
+                                  value={d.category || 'Shorts'}
+                                  onChange={(e) => updateDraft(idx, { category: e.target.value })}
+                                  className={inputCls}
+                                >
+                                  {ORDER_CATEGORIES.map((c) => (
+                                    <option key={c} value={c}>
+                                      {c}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div>
+                                <label className={labelCls}>Client price (₹)</label>
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  placeholder="Rate pending"
+                                  value={d.amount ?? ''}
+                                  onChange={(e) =>
+                                    updateDraft(idx, {
+                                      amount: e.target.value === '' ? null : Number(e.target.value),
+                                    })
+                                  }
+                                  className={inputCls}
+                                />
+                              </div>
+
+                              <div>
+                                <label className={labelCls}>Editor &amp; exact pay (₹)</label>
+                                <div className="flex gap-1.5">
+                                  <select
+                                    value={d.editor_id ?? ''}
+                                    onChange={(e) => {
+                                      const ed = snapshot.editors.find(
+                                        (x) => x.id === Number(e.target.value)
+                                      );
+                                      updateDraft(idx, {
+                                        editor_id: ed?.id ?? null,
+                                        editor_name: ed?.name ?? '',
+                                        editor_cost: ed?.is_self ? 0 : d.editor_cost,
+                                      });
+                                    }}
+                                    className={`${inputCls} w-3/5 px-2`}
+                                  >
+                                    <option value="">Unassigned</option>
+                                    {snapshot.editors.map((ed) => (
+                                      <option key={ed.id} value={ed.id}>
+                                        {ed.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    placeholder="0"
+                                    value={d.editor_cost ?? 0}
+                                    onChange={(e) =>
+                                      updateDraft(idx, { editor_cost: Number(e.target.value || 0) })
+                                    }
+                                    className={`${inputCls} w-2/5 px-2.5`}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {d.type === 'client_payment' && (
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+                            <div>
+                              <label className={labelCls}>Client</label>
+                              <select
+                                value={d.client_id ?? ''}
+                                onChange={(e) => {
+                                  const cl = snapshot.clients.find(
+                                    (c) => c.id === Number(e.target.value)
+                                  );
+                                  updateDraft(idx, {
+                                    client_id: cl?.id ?? null,
+                                    client_name: cl?.name ?? '',
+                                  });
+                                }}
+                                className={inputCls}
+                              >
+                                <option value="">Select client</option>
+                                {snapshot.clients.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.name} ({formatINR(c.outstanding_due)})
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className={labelCls}>Amount (₹)</label>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                value={d.amount || 0}
+                                onChange={(e) => updateDraft(idx, { amount: Number(e.target.value) })}
+                                className={inputCls}
+                              />
+                            </div>
+                            <div>
+                              <label className={labelCls}>Date</label>
+                              <input
+                                type="date"
+                                value={d.payment_date || todayIso()}
+                                onChange={(e) => updateDraft(idx, { payment_date: e.target.value })}
+                                className={inputCls}
+                              />
+                            </div>
+                            <div>
+                              <label className={labelCls}>Method</label>
+                              <select
+                                value={d.method || 'UPI'}
+                                onChange={(e) => updateDraft(idx, { method: e.target.value })}
+                                className={inputCls}
+                              >
+                                <option value="UPI">UPI</option>
+                                <option value="Bank Transfer">Bank transfer</option>
+                                <option value="Cash">Cash</option>
+                                <option value="Card">Card</option>
+                              </select>
+                            </div>
+                          </div>
+                        )}
+
+                        {d.type === 'editor_payout' && (
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+                            <div>
+                              <label className={labelCls}>Editor</label>
+                              <select
+                                value={d.editor_id ?? ''}
+                                onChange={(e) => {
+                                  const ed = snapshot.editors.find((x) => x.id === Number(e.target.value));
+                                  updateDraft(idx, {
+                                    editor_id: ed?.id ?? null,
+                                    editor_name: ed?.name ?? '',
+                                  });
+                                }}
+                                className={inputCls}
+                              >
+                                <option value="">Select editor</option>
+                                {snapshot.editors.map((ed) => (
+                                  <option key={ed.id} value={ed.id}>
+                                    {ed.name} ({formatINR(ed.payout_due)})
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className={labelCls}>Amount (₹)</label>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                value={d.amount || 0}
+                                onChange={(e) => updateDraft(idx, { amount: Number(e.target.value) })}
+                                className={inputCls}
+                              />
+                            </div>
+                            <div>
+                              <label className={labelCls}>Date</label>
+                              <input
+                                type="date"
+                                value={d.payout_date || todayIso()}
+                                onChange={(e) => updateDraft(idx, { payout_date: e.target.value })}
+                                className={inputCls}
+                              />
+                            </div>
+                            <div>
+                              <label className={labelCls}>Method</label>
+                              <select
+                                value={d.method || 'UPI'}
+                                onChange={(e) => updateDraft(idx, { method: e.target.value })}
+                                className={inputCls}
+                              >
+                                <option value="UPI">UPI</option>
+                                <option value="Bank Transfer">Bank transfer</option>
+                                <option value="Cash">Cash</option>
+                              </select>
+                            </div>
+                          </div>
+                        )}
+
+                        {d.type === 'expense' && (
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                            <input
+                              value={d.description || ''}
+                              onChange={(e) => updateDraft(idx, { description: e.target.value })}
+                              className={`${inputCls} sm:col-span-2`}
+                            />
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              value={d.amount || 0}
+                              onChange={(e) => updateDraft(idx, { amount: Number(e.target.value) })}
+                              className={inputCls}
+                            />
+                          </div>
+                        )}
+
+                        {d.type === 'order_update' && (
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+                            <div className="flex items-center font-mono text-[13px] text-[#faf6ee]">
+                              {d.order_code} · {d.client_name}
+                            </div>
+                            <select
+                              value={d.patch?.production_status || ''}
+                              onChange={(e) =>
+                                updateDraft(idx, {
+                                  patch: { ...d.patch, production_status: e.target.value || undefined },
+                                })
+                              }
+                              className={inputCls}
+                            >
+                              <option value="">Keep stage</option>
+                              {PRODUCTION_STAGES.map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              placeholder="Client ₹"
+                              value={d.patch?.amount ?? ''}
+                              onChange={(e) =>
+                                updateDraft(idx, {
+                                  patch: {
+                                    ...d.patch,
+                                    amount: e.target.value ? Number(e.target.value) : undefined,
+                                  },
+                                })
+                              }
+                              className={inputCls}
+                            />
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              placeholder="Editor pay ₹"
+                              value={d.patch?.editor_cost ?? ''}
+                              onChange={(e) =>
+                                updateDraft(idx, {
+                                  patch: {
+                                    ...d.patch,
+                                    editor_cost:
+                                      e.target.value !== '' ? Number(e.target.value) : undefined,
+                                  },
+                                })
+                              }
+                              className={inputCls}
+                            />
+                          </div>
+                        )}
+
+                        {d.type === 'order_delete' && (
+                          <div className="space-y-2 text-[13px] text-[#f3efe8]">
+                            <div>
+                              Delete <span className="font-mono text-[#ff8a8e]">{d.order_code}</span> ({d.client_name} · {d.title})
+                            </div>
+                            {d.has_allocations && (
+                              <label className="flex items-center gap-2 text-xs text-[#b5aea3]">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(d.removeExclusivePayments)}
+                                  onChange={(e) =>
+                                    updateDraft(idx, { removeExclusivePayments: e.target.checked })
+                                  }
+                                  className="accent-[#e5484d]"
+                                />
+                                Also remove payments linked strictly to {d.order_code}
+                              </label>
+                            )}
+                          </div>
+                        )}
+
+                        {d.type === 'client' && (
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                            <div>
+                              <label className={labelCls}>Client name</label>
+                              <input
+                                value={d.name || ''}
+                                onChange={(e) => updateDraft(idx, { name: e.target.value })}
+                                className={inputCls}
+                              />
+                            </div>
+                            <div>
+                              <label className={labelCls}>Shorts rate (₹)</label>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                placeholder="Optional"
+                                value={d.default_rate_shorts ?? ''}
+                                onChange={(e) =>
+                                  updateDraft(idx, {
+                                    default_rate_shorts: e.target.value ? Number(e.target.value) : null,
+                                  })
+                                }
+                                className={inputCls}
+                              />
+                            </div>
+                            <div>
+                              <label className={labelCls}>Video rate (₹)</label>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                placeholder="Optional"
+                                value={d.default_rate_video ?? ''}
+                                onChange={(e) =>
+                                  updateDraft(idx, {
+                                    default_rate_video: e.target.value ? Number(e.target.value) : null,
+                                  })
+                                }
+                                className={inputCls}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {d.type === 'editor' && (
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                            <div>
+                              <label className={labelCls}>Editor name</label>
+                              <input
+                                value={d.name || ''}
+                                onChange={(e) => updateDraft(idx, { name: e.target.value })}
+                                className={inputCls}
+                              />
+                            </div>
+                            <div>
+                              <label className={labelCls}>Specialty</label>
+                              <input
+                                value={d.specialty || ''}
+                                onChange={(e) => updateDraft(idx, { specialty: e.target.value })}
+                                className={inputCls}
+                              />
+                            </div>
+                            <div>
+                              <label className={labelCls}>Shorts pay (₹)</label>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                placeholder="Optional"
+                                value={d.default_rate_shorts ?? ''}
+                                onChange={(e) =>
+                                  updateDraft(idx, {
+                                    default_rate_shorts: e.target.value ? Number(e.target.value) : null,
+                                  })
+                                }
+                                className={inputCls}
+                              />
+                            </div>
+                          </div>
                         )}
                       </div>
-                    )}
-
-                    {item.autoExecuted && (
-                      <div className="mt-2 inline-flex items-center gap-1 text-[11px] text-[#4cc38a]">
-                        <Check className="h-3 w-3" />
-                        Saved to ledger
-                      </div>
-                    )}
+                    ))}
                   </div>
-                </div>
-              )
-            )
-          )}
 
-          {busy && (
-            <div className="flex justify-start">
-              <div className="inline-flex items-center gap-2 rounded-xl border border-[#ededed]/[0.08] bg-[#13110f] px-3.5 py-2 text-xs text-[#b5aea3]">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#f0b443]" />
-                JARVIS processing…
-              </div>
-            </div>
-          )}
-          <div ref={threadEndRef} />
-        </div>
-      </div>
-
-      {/* Pending Confirmation Drafts */}
-      {pendingDrafts.length > 0 && (
-        <div className="studio-card space-y-4 rounded-2xl p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-sm font-medium text-[#f3efe8]">
-                Review &amp; confirm ({pendingDrafts.length})
-              </div>
-              {lastResponse?.warnings && lastResponse.warnings.length > 0 && (
-                <div className="mt-1 text-xs text-[#f0b443]">{lastResponse.warnings[0]}</div>
-              )}
-            </div>
-            <span className="font-mono text-[11px] text-[#8a8278]">
-              Type e.g. "rohan 600", "unassigned", or "save"
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            {pendingDrafts.map((d, idx) => (
-              <div
-                key={idx}
-                className="space-y-3 rounded-lg border border-[#ededed]/[0.08] bg-[#13110f] p-4 text-xs"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`font-mono text-xs ${
-                        d.type === 'order_delete' ? 'text-[#e5484d]' : 'text-[#f0b443]'
-                      }`}
-                    >
-                      Draft · {d.type.replace('_', ' ')}
-                    </span>
-                    {d.type === 'order' && d.quantity > 1 && d.amount > 0 && (
-                      <span className="rounded bg-[#24201b] px-2 py-0.5 font-mono text-[11px] text-[#4cc38a]">
-                        {d.quantity} units · {formatINR(d.unit_rate || d.amount / d.quantity)}/unit
-                      </span>
-                    )}
-                    {d.type === 'order' &&
-                      Array.isArray(d.auto_filled_fields) &&
-                      d.auto_filled_fields.length > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded bg-[#24201b] px-2 py-0.5 text-[11px] text-[#b5aea3]">
-                          <Sparkles className="h-3 w-3 text-[#f0b443]" strokeWidth={1.5} />
-                          {d.auto_filled_fields.join(' · ')}
-                        </span>
-                      )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {d.type === 'order' && d.quantity > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => splitPackageDraft(idx)}
-                        className="inline-flex h-7 items-center gap-1 rounded border border-[#ededed]/[0.08] bg-[#24201b] px-2 text-[11px] text-[#f3efe8] hover:bg-[#2d2822]"
-                      >
-                        <Layers className="h-3 w-3 text-[#8a8278]" strokeWidth={1.5} />
-                        Split into {d.quantity}
-                      </button>
-                    )}
+                  <div className="flex items-center gap-2 pt-0.5 sm:justify-end">
                     <button
-                      onClick={() => removeDraft(idx)}
-                      aria-label="Remove draft"
-                      className="text-[#8a8278] hover:text-[#e5484d]"
+                      type="button"
+                      onClick={onClearDrafts}
+                      className="h-11 flex-1 rounded-full border border-white/10 bg-white/[0.05] px-4 text-[13px] font-medium text-[#e8e1d5] hover:bg-white/[0.1] sm:h-9 sm:flex-none"
                     >
-                      <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                      Discard
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleConfirmAll}
+                      className="studio-gold-btn inline-flex h-11 flex-[2] items-center justify-center gap-1.5 rounded-full px-5 text-[13.5px] font-semibold active:scale-[0.98] disabled:opacity-60 sm:h-9 sm:flex-none"
+                    >
+                      <Check className="h-4 w-4" strokeWidth={2.2} />
+                      {saving ? 'Saving…' : 'Confirm & Save'}
                     </button>
                   </div>
                 </div>
+              )}
 
-                {d.type === 'order' && (
-                  <div className="space-y-2.5">
-                    {!d.client_id && snapshot.clients.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                        <span className="text-[#8a8278]">Quick-pick client:</span>
-                        {snapshot.clients.slice(0, 8).map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => updateDraft(idx, { client_id: c.id, client_name: c.name })}
-                            className="rounded border border-[#ededed]/[0.08] bg-[#1a1714] px-2 py-0.5 text-[#b5aea3] hover:border-[#f0b443]/40 hover:text-[#f3efe8]"
-                          >
-                            {c.name}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                      <div>
-                        <label className="mb-1 block text-[#b5aea3]">Client</label>
-                        <input
-                          list="ai-clients-list"
-                          value={d.client_name || ''}
-                          onChange={(e) => {
-                            const found = snapshot.clients.find(
-                              (c) => c.name.toLowerCase() === e.target.value.toLowerCase()
-                            );
-                            updateDraft(idx, {
-                              client_name: e.target.value,
-                              client_id: found?.id ?? null,
-                            });
-                          }}
-                          className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                        />
-                        <datalist id="ai-clients-list">
-                          {snapshot.clients.map((c) => (
-                            <option key={c.id} value={c.name} />
-                          ))}
-                        </datalist>
-                      </div>
-
-                      <div className="sm:col-span-2">
-                        <label className="mb-1 block text-[#b5aea3]">Video title / deliverable</label>
-                        <input
-                          value={d.title || ''}
-                          onChange={(e) => updateDraft(idx, { title: e.target.value })}
-                          className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block truncate leading-4 text-[#b5aea3]">Category</label>
-                        <select
-                          value={d.category || 'Shorts'}
-                          onChange={(e) => updateDraft(idx, { category: e.target.value })}
-                          className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                        >
-                          {ORDER_CATEGORIES.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block truncate leading-4 text-[#b5aea3]">
-                          Client price (₹)
-                        </label>
-                        <div className="flex gap-1.5">
-                          <input
-                            type="number"
-                            placeholder="TBD"
-                            value={d.amount ?? ''}
-                            onChange={(e) =>
-                              updateDraft(idx, {
-                                amount: e.target.value === '' ? null : Number(e.target.value),
-                              })
-                            }
-                            className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                          />
-                          {d.suggested_amount && d.amount == null && (
-                            <button
-                              type="button"
-                              onClick={() => updateDraft(idx, { amount: d.suggested_amount })}
-                              className="h-9 shrink-0 rounded-lg border border-[#ededed]/[0.08] bg-[#24201b] px-2.5 text-[11px] text-[#f0b443]"
-                            >
-                              ₹{d.suggested_amount}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block truncate leading-4 text-[#b5aea3]">
-                          Assigned to &amp; fee (₹)
-                        </label>
-                        <div className="flex gap-1.5">
-                          <select
-                            value={d.editor_id ?? ''}
-                            onChange={(e) => {
-                              const ed = snapshot.editors.find(
-                                (x) => x.id === Number(e.target.value)
-                              );
-                              updateDraft(idx, {
-                                editor_id: ed?.id ?? null,
-                                editor_name: ed?.name ?? '',
-                                editor_cost: ed?.is_self ? 0 : d.editor_cost,
-                              });
-                            }}
-                            className="h-9 w-2/3 rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2 text-[#f3efe8]"
-                          >
-                            <option value="">Unassigned</option>
-                            {snapshot.editors.map((ed) => (
-                              <option key={ed.id} value={ed.id}>
-                                {ed.name}
-                              </option>
-                            ))}
-                          </select>
-                          <input
-                            type="number"
-                            value={d.editor_cost ?? 0}
-                            onChange={(e) =>
-                              updateDraft(idx, { editor_cost: Number(e.target.value || 0) })
-                            }
-                            className="h-9 w-1/3 rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2 text-[#f3efe8]"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-[#b5aea3]">Production deadline</label>
-                        <input
-                          type="date"
-                          value={d.production_deadline || ''}
-                          onChange={(e) =>
-                            updateDraft(idx, { production_deadline: e.target.value || null })
-                          }
-                          className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-[#b5aea3]">Payment due date</label>
-                        <input
-                          type="date"
-                          value={d.payment_due_date || ''}
-                          onChange={(e) =>
-                            updateDraft(idx, { payment_due_date: e.target.value || null })
-                          }
-                          className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-[#b5aea3]">Billing type</label>
-                        <select
-                          value={d.billing_type || 'one_off'}
-                          onChange={(e) => updateDraft(idx, { billing_type: e.target.value })}
-                          className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                        >
-                          <option value="one_off">Individual order</option>
-                          <option value="monthly_package">Package / Retainer</option>
-                        </select>
-                      </div>
-                    </div>
+              {/* Quiet thinking indicator */}
+              {busy && (
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md glass-card">
+                    <img src="/logo.png" alt="" className="h-3.5 w-3.5 object-contain" />
                   </div>
-                )}
-
-                {d.type === 'client_payment' && (
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Client</label>
-                      <select
-                        value={d.client_id ?? ''}
-                        onChange={(e) => {
-                          const cl = snapshot.clients.find(
-                            (c) => c.id === Number(e.target.value)
-                          );
-                          updateDraft(idx, {
-                            client_id: cl?.id ?? null,
-                            client_name: cl?.name ?? '',
-                          });
-                        }}
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      >
-                        <option value="">Select client</option>
-                        {snapshot.clients.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} (Due {formatINR(c.outstanding_due)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Amount (₹)</label>
-                      <input
-                        type="number"
-                        value={d.amount || 0}
-                        onChange={(e) => updateDraft(idx, { amount: Number(e.target.value) })}
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Date</label>
-                      <input
-                        type="date"
-                        value={d.payment_date || todayIso()}
-                        onChange={(e) => updateDraft(idx, { payment_date: e.target.value })}
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Method</label>
-                      <select
-                        value={d.method || 'UPI'}
-                        onChange={(e) => updateDraft(idx, { method: e.target.value })}
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      >
-                        <option value="UPI">UPI</option>
-                        <option value="Bank Transfer">Bank transfer</option>
-                        <option value="Cash">Cash</option>
-                        <option value="Card">Card</option>
-                      </select>
-                    </div>
+                  <div className="inline-flex items-center gap-2.5 rounded-full glass-card px-3.5 py-2 text-[13px] text-[#a8a196]">
+                    <span className="siri-wave flex h-3 items-center gap-[3px]">
+                      <span className="h-2.5" />
+                      <span className="h-3" />
+                      <span className="h-2" />
+                    </span>
+                    <span>Processing…</span>
                   </div>
-                )}
+                </div>
+              )}
 
-                {d.type === 'editor_payout' && (
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Editor</label>
-                      <select
-                        value={d.editor_id ?? ''}
-                        onChange={(e) => {
-                          const ed = snapshot.editors.find((x) => x.id === Number(e.target.value));
-                          updateDraft(idx, {
-                            editor_id: ed?.id ?? null,
-                            editor_name: ed?.name ?? '',
-                          });
-                        }}
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      >
-                        <option value="">Select editor</option>
-                        {snapshot.editors.map((ed) => (
-                          <option key={ed.id} value={ed.id}>
-                            {ed.name} (Due {formatINR(ed.payout_due)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Amount (₹)</label>
-                      <input
-                        type="number"
-                        value={d.amount || 0}
-                        onChange={(e) => updateDraft(idx, { amount: Number(e.target.value) })}
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Date</label>
-                      <input
-                        type="date"
-                        value={d.payout_date || todayIso()}
-                        onChange={(e) => updateDraft(idx, { payout_date: e.target.value })}
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Method</label>
-                      <select
-                        value={d.method || 'UPI'}
-                        onChange={(e) => updateDraft(idx, { method: e.target.value })}
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      >
-                        <option value="UPI">UPI</option>
-                        <option value="Bank Transfer">Bank transfer</option>
-                        <option value="Cash">Cash</option>
-                      </select>
-                    </div>
-                  </div>
-                )}
+              <div ref={threadEndRef} />
+            </div>
+          )}
+        </div>
+      </div>
 
-                {d.type === 'expense' && (
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    <input
-                      value={d.description || ''}
-                      onChange={(e) => updateDraft(idx, { description: e.target.value })}
-                      className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8] sm:col-span-2"
-                    />
-                    <input
-                      type="number"
-                      value={d.amount || 0}
-                      onChange={(e) => updateDraft(idx, { amount: Number(e.target.value) })}
-                      className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                    />
-                  </div>
-                )}
-
-                {d.type === 'order_update' && (
-                  <div className="grid grid-cols-1 gap-2 text-[#f3efe8] sm:grid-cols-3">
-                    <div className="flex items-center font-mono">
-                      {d.order_code} · {d.client_name}
-                    </div>
-                    <select
-                      value={d.patch?.production_status || ''}
-                      onChange={(e) =>
-                        updateDraft(idx, {
-                          patch: { ...d.patch, production_status: e.target.value || undefined },
-                        })
-                      }
-                      className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2 text-[#f3efe8]"
+      {/* Clean docked pill composer */}
+      <div className="relative z-20 mx-auto w-full max-w-2xl shrink-0 pt-1">
+        {/* Quick Prompts Popover Sheet (floats cleanly above composer with zero layout shift) */}
+        {showQuickMenu && (
+          <div className="absolute inset-x-0 bottom-full z-30 mb-2.5">
+            <div className="glass-modal rounded-3xl p-3.5 shadow-xl">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <div className="no-scrollbar flex items-center gap-1 overflow-x-auto">
+                  {QUICK_MENU.map((g, idx) => (
+                    <button
+                      key={g.label}
+                      type="button"
+                      onClick={() => setActiveMenuTab(idx)}
+                      className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-medium transition ${
+                        activeMenuTab === idx
+                          ? 'bg-[#f0b443]/18 text-[#f6c866]'
+                          : 'text-[#9b9287] hover:text-[#f3efe8]'
+                      }`}
                     >
-                      <option value="">Keep current stage</option>
-                      {PRODUCTION_STAGES.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="number"
-                      placeholder="Client amount (₹)"
-                      value={d.patch?.amount ?? ''}
-                      onChange={(e) =>
-                        updateDraft(idx, {
-                          patch: {
-                            ...d.patch,
-                            amount: e.target.value ? Number(e.target.value) : undefined,
-                          },
-                        })
-                      }
-                      className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2 text-[#f3efe8]"
-                    />
-                  </div>
-                )}
-
-                {d.type === 'order_delete' && (
-                  <div className="space-y-2 text-[#f3efe8]">
-                    <div>
-                      Delete <span className="font-mono text-[#e5484d]">{d.order_code}</span> ({d.client_name} · {d.title})
-                    </div>
-                    {d.has_allocations && (
-                      <label className="flex items-center gap-2 text-xs text-[#b5aea3]">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(d.removeExclusivePayments)}
-                          onChange={(e) =>
-                            updateDraft(idx, { removeExclusivePayments: e.target.checked })
-                          }
-                          className="accent-[#e5484d]"
-                        />
-                        Also delete linked payments/payouts made strictly for {d.order_code}
-                      </label>
-                    )}
-                  </div>
-                )}
-
-                {d.type === 'client' && (
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Client name</label>
-                      <input
-                        value={d.name || ''}
-                        onChange={(e) => updateDraft(idx, { name: e.target.value })}
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Shorts rate (₹)</label>
-                      <input
-                        type="number"
-                        placeholder="Optional"
-                        value={d.default_rate_shorts ?? ''}
-                        onChange={(e) =>
-                          updateDraft(idx, {
-                            default_rate_shorts: e.target.value ? Number(e.target.value) : null,
-                          })
-                        }
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Video edit rate (₹)</label>
-                      <input
-                        type="number"
-                        placeholder="Optional"
-                        value={d.default_rate_video ?? ''}
-                        onChange={(e) =>
-                          updateDraft(idx, {
-                            default_rate_video: e.target.value ? Number(e.target.value) : null,
-                          })
-                        }
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {d.type === 'editor' && (
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Editor name</label>
-                      <input
-                        value={d.name || ''}
-                        onChange={(e) => updateDraft(idx, { name: e.target.value })}
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Specialty</label>
-                      <input
-                        value={d.specialty || ''}
-                        onChange={(e) => updateDraft(idx, { specialty: e.target.value })}
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[#b5aea3]">Shorts payout (₹)</label>
-                      <input
-                        type="number"
-                        placeholder="Optional"
-                        value={d.default_rate_shorts ?? ''}
-                        onChange={(e) =>
-                          updateDraft(idx, {
-                            default_rate_shorts: e.target.value ? Number(e.target.value) : null,
-                          })
-                        }
-                        className="h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#1a1714] px-2.5 text-[#f3efe8]"
-                      />
-                    </div>
-                  </div>
-                )}
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickMenu(false)}
+                  aria-label="Close shortcuts"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#9b9287] hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
-            ))}
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {QUICK_MENU[activeMenuTab].items.map((item) => (
+                  <button
+                    key={item.command}
+                    type="button"
+                    onClick={() => handleSend(item.command)}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-2.5 text-left transition hover:border-[#f0b443]/30 hover:bg-white/[0.06] active:scale-[0.98]"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium text-[#f5efe4]">{item.title}</div>
+                      <div className="truncate text-[11.5px] text-[#8d8478]">{item.command}</div>
+                    </div>
+                    <ArrowUp className="h-3.5 w-3.5 shrink-0 rotate-45 text-[#f0b443]/70" />
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
+        )}
+        <div className="siri-composer flex items-end gap-2 rounded-[28px] p-1.5 pl-2">
+          <button
+            type="button"
+            onClick={() => setShowQuickMenu((v) => !v)}
+            aria-label="Quick commands"
+            title="Quick commands"
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 ${
+              showQuickMenu
+                ? 'bg-[#f0b443]/20 text-[#f6c866]'
+                : 'bg-white/[0.06] text-[#c7beb2] hover:bg-white/[0.11] hover:text-white'
+            }`}
+          >
+            {showQuickMenu ? <X className="h-4 w-4" strokeWidth={2} /> : <Plus className="h-4 w-4" strokeWidth={2} />}
+          </button>
 
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              onClick={onClearDrafts}
-              className="h-9 rounded-lg border border-[#ededed]/[0.08] bg-[#24201b] px-3.5 text-xs text-[#f3efe8]"
-            >
-              Discard
-            </button>
-            <button
-              disabled={saving}
-              onClick={handleConfirmAll}
-              className="studio-gold-btn inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold"
-            >
-              <Check className="h-4 w-4" strokeWidth={2} />
-              {saving ? 'Saving' : `Confirm (${pendingDrafts.length})`}
-            </button>
-          </div>
+          <textarea
+            ref={inputRef}
+            rows={1}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                handleSend(undefined, false);
+              } else if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSend(undefined, false);
+              }
+            }}
+            placeholder="Ask Jarvis…"
+            className="max-h-[120px] min-h-[36px] flex-1 resize-none bg-transparent py-[7px] text-[16px] leading-[1.35] text-[#faf6ee] placeholder-[#8b8277] focus:outline-none sm:text-[15px]"
+          />
+
+          <button
+            type="button"
+            onClick={() => setDraftOnly((v) => !v)}
+            title={draftOnly ? 'Draft mode on (review before saving)' : 'Tap to preview before saving'}
+            aria-label="Toggle draft preview mode"
+            className={`inline-flex h-8 shrink-0 items-center rounded-full border px-2.5 text-[11.5px] font-medium transition active:scale-95 ${
+              draftOnly
+                ? 'border-[#e5ad43]/40 bg-[#e5ad43]/12 text-[#e5ad43]'
+                : 'border-white/[0.08] bg-transparent text-[#8d867b] hover:border-white/[0.16] hover:text-[#f2efe9]'
+            }`}
+          >
+            Draft
+          </button>
+
+          <button
+            type="button"
+            disabled={busy || !prompt.trim()}
+            onClick={() => handleSend(undefined, false)}
+            aria-label="Send message"
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:cursor-not-allowed ${
+              prompt.trim() && !busy
+                ? 'studio-gold-btn text-[#14100a]'
+                : 'bg-white/[0.07] text-[#6d665d]'
+            }`}
+          >
+            <ArrowUp className="h-4 w-4" strokeWidth={2} />
+          </button>
         </div>
-      )}
 
-      {/* Pinned Bottom JARVIS Keyword & Chat Composer */}
-      <div className="studio-card rounded-2xl p-4">
-        <div className="mb-3 space-y-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {PROMPT_GROUPS.map((g, idx) => (
-              <button
-                key={g.group}
-                type="button"
-                onClick={() => setActivePresetGroup(idx)}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${
-                  activePresetGroup === idx
-                    ? 'bg-[#24201b] text-[#f3efe8]'
-                    : 'text-[#8a8278] hover:text-[#f3efe8]'
-                }`}
-              >
-                {g.group}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {PROMPT_GROUPS[activePresetGroup].items.map((ex, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => handleSend(ex, autoRun)}
-                className="rounded-md border border-[#ededed]/[0.06] bg-[#13110f] px-2.5 py-1 text-xs text-[#b5aea3] hover:border-[#f0b443]/30 hover:text-[#f3efe8]"
-              >
-                {ex}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
-          <div className="relative flex-1">
-            <textarea
-              ref={inputRef}
-              rows={2}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                  e.preventDefault();
-                  handleSend(undefined, true);
-                } else if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSend(undefined, autoRun);
-                }
-              }}
-              placeholder="Short keywords: 'shilpa morning routine rohan 600' · 'bloom care skincare reel' · 'zara | launch video | unassigned' · 'orders by shilpa'..."
-              className="h-full min-h-[56px] w-full rounded-xl border border-[#ededed]/[0.08] bg-[#13110f] px-3.5 py-2.5 text-[13px] text-[#f3efe8] placeholder-[#8a8278] focus:border-[#f0b443]/40 focus:outline-none"
-            />
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              disabled={busy || !prompt.trim()}
-              onClick={() => handleSend(undefined, false)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#ededed]/[0.08] bg-[#24201b] px-3 text-xs font-normal text-[#f3efe8] hover:bg-[#2d2822] disabled:opacity-45"
-            >
-              <Terminal className="h-3.5 w-3.5 text-[#8a8278]" strokeWidth={1.5} />
-              Draft
-            </button>
-            <button
-              type="button"
-              disabled={busy || !prompt.trim()}
-              onClick={() => handleSend(undefined, true)}
-              className="studio-gold-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-45"
-            >
-              <Send className="h-3.5 w-3.5" strokeWidth={2} />
-              Send
-            </button>
-          </div>
-        </div>
+        <p className="mt-2 hidden text-center text-[11px] text-[#847e74] sm:block">
+          Exact pricing only · Try &ldquo;shilpa launch reel 1000 aryan 450&rdquo; or &ldquo;SYN0001 ayan 500&rdquo;
+        </p>
       </div>
     </div>
   );

@@ -239,6 +239,14 @@ export function ensureDefaultSettings(db) {
     cloud_pin: '',
     cloud_sync_enabled: '0',
     last_cloud_sync: '',
+    sheets_spreadsheet_url: 'https://docs.google.com/spreadsheets/d/1j4EvYPNuIJclRkiN75GtOdu-ARrEI--FPZZSZiC91Ug/edit',
+    sheets_archive_url: 'https://docs.google.com/spreadsheets/d/1Lrdlg0cZtitrxcvw39fs8dmLQ2DIKMEQhy4CtpT7sGo/edit',
+    sheets_sync_year: '2027',
+    sheets_webhook_url: '',
+    sheets_secret: '',
+    sheets_sync_enabled: '0',
+    sheets_last_sync: '',
+    sheets_last_error: '',
     session_secret: crypto.randomBytes(32).toString('hex'),
   };
   for (const [k, v] of Object.entries(defaults)) {
@@ -500,6 +508,21 @@ export function resetForFreshStart(db, { keepClientsAndEditors = true } = {}) {
         DELETE FROM editors;
         DELETE FROM clients;
       `);
+    }
+    try {
+      db.exec(`
+        DELETE FROM sqlite_sequence WHERE name IN (
+          'orders',
+          'client_payments',
+          'payment_allocations',
+          'editor_payouts',
+          'editor_payout_allocations',
+          'expenses',
+          'activity_log'${keepClientsAndEditors ? '' : ", 'clients', 'editors'"}
+        );
+      `);
+    } catch {
+      // ignore when sqlite_sequence does not exist yet
     }
     db.prepare(`INSERT OR REPLACE INTO app_settings (key, value) VALUES ('seeded', '1')`).run();
     db.prepare(

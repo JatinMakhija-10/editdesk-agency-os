@@ -3,6 +3,115 @@ import { getSettingMap, getWorkspaceSnapshot, localTodayIso, round2 } from './le
 const DELIVERABLE_UNIT_RX =
   /\b(\d+)\s+(static\s+ads?|ad\s+creatives?|banner\s+ads?|reels?|shorts?|videos?|edits?|scripts?|blogs?|articles?|posts?|thumbnails?|menu\s+designs?|ads)\b/gi;
 
+function parseAllAmountTokens(text) {
+  const cleaned = String(text || '')
+    .replace(/\bsyn\d+\b/gi, ' ')
+    .replace(/\bimp\d+\b/gi, ' ')
+    .replace(/\b20\d{2}-\d{2}-\d{2}\b/g, ' ')
+    .replace(/(?:^|\n)\s*\d+[.)]/g, ' ')
+    .replace(DELIVERABLE_UNIT_RX, ' ');
+
+  const tokens = [];
+  const rx = /(?:(₹|rs\.?|inr)\s*)?([\d,]+(?:\.\d+)?)\s*(k)?\b/gi;
+  for (const m of cleaned.matchAll(rx)) {
+    const hasCurrency = Boolean(m[1]);
+    const hasK = Boolean(m[3]);
+    const num = Number(m[2].replace(/,/g, ''));
+    if (!Number.isFinite(num)) continue;
+    if (!hasCurrency && !hasK && (num < 10 || num === 2025 || num === 2026 || num === 2027)) continue;
+    const value = hasK ? round2(num * 1000) : round2(num);
+    if (value >= 0 && value <= 10000000) {
+      tokens.push({
+        value,
+        index: m.index ?? 0,
+        end: (m.index ?? 0) + m[0].length,
+        raw: m[0],
+      });
+    }
+  }
+  return tokens;
+}
+
+function parseExplicitPrices(text, editor = null) {
+  const src = String(text || '');
+  const lower = src.toLowerCase();
+  const escapedEd = editor ? editor.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+  const allTokens = parseAllAmountTokens(src);
+  if (allTokens.length === 0) {
+    return { clientAmount: null, editorCost: null, hasEditorCostLabel: false };
+  }
+
+  let clientAmount = null;
+  let editorCost = null;
+  let usedEditorIdx = -1;
+  let usedClientIdx = -1;
+
+  // 1. Explicit editor cost labels: "editor cost 400", "editor price 400", "editor fee 400", "editor pay 400", "pay ayan 400", "give ayan 400", "cost 400", "aryan cost 400"
+  const edLabelPatterns = [
+    /\b(?:editor(?:'s)?\s+(?:cost|price|fee|pay|payout|rate)|pay\s+editor|payout|cost)\s*(?:is|=|:|of|to)?\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)\s*(k)?\b/i,
+  ];
+  if (escapedEd) {
+    edLabelPatterns.unshift(
+      new RegExp(`\\b(?:pay|give|send|to)\\s+${escapedEd}\\s*(?:is|=|:|rs\\.?|inr|₹)?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(k)?\\b`, 'i'),
+      new RegExp(`\\b${escapedEd}\\s+(?:cost|price|fee|pay|payout|rate)\\s*(?:is|=|:|rs\\.?|inr|₹)?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(k)?\\b`, 'i')
+    );
+  }
+  for (const pat of edLabelPatterns) {
+    const m = src.match(pat);
+    if (m) {
+      const base = Number(m[1].replace(/,/g, ''));
+      editorCost = m[2] ? round2(base * 1000) : round2(base);
+      const matchStart = m.index ?? -1;
+      const matchEnd = matchStart + m[0].length;
+      usedEditorIdx = allTokens.findIndex((t) => t.index >= matchStart && t.end <= matchEnd);
+      break;
+    }
+  }
+
+  // 2. Explicit client price labels: "client price 1000", "client 1000", "charge 1000", "bill 1000", "price 1000", "rate 1000"
+  const clientLabelPat =
+    /\b(?:client(?:'s)?\s+(?:price|amount|fee|bill|rate)|bill|charge|price|rate|amount)\s*(?:is|=|:|of|for)?\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)\s*(k)?\b/i;
+  const cm = src.match(clientLabelPat);
+  if (cm) {
+    const matchStart = cm.index ?? 0;
+    const prefix = lower.slice(Math.max(0, matchStart - 10), matchStart + 10);
+    if (!/\beditor\b/.test(prefix)) {
+      const base = Number(cm[1].replace(/,/g, ''));
+      clientAmount = cm[2] ? round2(base * 1000) : round2(base);
+      const matchEnd = matchStart + cm[0].length;
+      usedClientIdx = allTokens.findIndex((t) => t.index >= matchStart && t.end <= matchEnd);
+    }
+  }
+
+  const hasEditorCostLabel = editorCost !== null;
+  const remaining = allTokens.filter((_, idx) => idx !== usedEditorIdx && idx !== usedClientIdx);
+
+  // 3. Two unlabeled numbers alongside an editor (e.g. "shilpa christmas reel 1000 aryan 400")
+  if (clientAmount === null && editorCost === null && remaining.length >= 2) {
+    if (editor) {
+      const edIdx = lower.search(new RegExp(`\\b${escapedEd.toLowerCase()}\\b`, 'i'));
+      const afterEd = remaining.find((t) => t.index > edIdx);
+      const beforeEd = [...remaining].reverse().find((t) => t.index < edIdx);
+      if (afterEd && beforeEd) {
+        clientAmount = beforeEd.value;
+        editorCost = afterEd.value;
+      } else {
+        clientAmount = remaining[0].value;
+        editorCost = remaining[1].value;
+      }
+    } else {
+      clientAmount = remaining[0].value;
+    }
+  } else if (clientAmount === null && remaining.length >= 1) {
+    // Only 1 number left (e.g. "Bloom Care morning routine Rohan 600" or "Shilpa reel 1000 pay Aryan 400")
+    clientAmount = remaining[0].value;
+  } else if (editorCost === null && editor && remaining.length >= 1 && clientAmount !== null) {
+    editorCost = remaining[0].value;
+  }
+
+  return { clientAmount, editorCost, hasEditorCostLabel };
+}
+
 function parseAmountToken(text) {
   // Matches ₹5,000, Rs 4000, 5k, 4.5k, 1500
   const rupeeMatch = text.match(/(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)\s*(k)?/i);
@@ -14,7 +123,7 @@ function parseAmountToken(text) {
   if (kMatch) {
     return round2(Number(kMatch[1]) * 1000);
   }
-  // Plain numeric amount (avoid matching years 2025/2026, SYN codes, bullets, or deliverable counts like "30 static ads")
+  // Plain numeric amount (avoid matching years 2025/2026/2027, SYN codes, bullets, or deliverable counts like "30 static ads")
   const cleaned = text
     .replace(/\bsyn\d+\b/gi, ' ')
     .replace(/\b20\d{2}-\d{2}-\d{2}\b/g, ' ')
@@ -23,7 +132,7 @@ function parseAmountToken(text) {
   const numMatches = [...cleaned.matchAll(/\b(\d{2,6}(?:\.\d{1,2})?)\b/g)];
   if (numMatches.length > 0) {
     const val = Number(numMatches[0][1]);
-    if (val >= 10 && val !== 2025 && val !== 2026) return round2(val);
+    if (val >= 10 && val !== 2025 && val !== 2026 && val !== 2027) return round2(val);
   }
   return null;
 }
@@ -192,12 +301,13 @@ function buildJarvisHelp() {
     intent: 'answer',
     answer: [
       '**JARVIS Shorthand & Chat Commands**',
-      '• **Quick Orders:** `shilpa morning routine rohan 600` · `bloom care skincare reel` · `zara | launch video | kabir | 2k` · `shilpa reel 800 unassigned`',
-      '• **Refine Drafts in Chat:** Send `rohan 600`, `unassigned`, `title: Night Routine`, or `save` right after a draft',
+      '• **Quick Orders:** `shilpa christmas reel 1000 aryan 400` · `zara | launch video | 2k | kabir | 800` · `shilpa reel 800 unassigned`',
+      '• **Exact Editor Pricing:** Never auto-guessed — pass it on the order (`shilpa reel 1000 aryan 400` or `pay aryan 400`) or update later (`SYN0066 ayan 300`, `SYN0067 editor cost 450`)',
+      '• **Refine Drafts in Chat:** Send `ayan 300`, `editor cost 400`, `price 1000`, `unassigned`, or `title: Night Routine` right after a draft',
       '• **Search Orders:** `orders by shilpa` · `find morning routine` · `unassigned orders` · `rohan orders`',
-      '• **Update / Delete:** `mark SYN0001 delivered` · `assign last order to kabir` · `delete SYN0002`',
+      '• **Update / Delete:** `mark SYN0066 delivered` · `assign last order to kabir` · `delete SYN0067`',
       '• **Payments & Reminders:** `bloom care sent 5k` · `paid rohan 1750` · `remind bloom care`',
-      '• **App Control & Brief:** `brief me` · `open board` · `show unpaid orders` · `export csv`',
+      '• **Sheets & App Control:** `sync sheet` · `open sheet` · `brief me` · `open board` · `export csv`',
     ].join('\n'),
     drafts: [],
     warnings: [],
@@ -280,6 +390,7 @@ function parseDelimitedOrderShorthand(snapshot, trimmed, today) {
   let editor = null;
   let explicitUnassigned = false;
   let amount = null;
+  let editorCost = null;
   let category = null;
   let deadline = null;
   const textSegments = [];
@@ -303,10 +414,16 @@ function parseDelimitedOrderShorthand(snapshot, trimmed, today) {
       editor = me;
       continue;
     }
-    if (/^(?:₹|rs\.?|inr)?\s*[\d,]+(?:\.\d+)?\s*k?$/i.test(part)) {
+    if (/^(?:(?:editor\s+)?(?:cost|price|fee|pay)\s*)?(?:₹|rs\.?|inr)?\s*[\d,]+(?:\.\d+)?\s*k?$/i.test(part)) {
       const parsed = parseAmountToken(part);
       if (parsed !== null) {
-        amount = parsed;
+        if (/\b(?:editor|cost|fee|pay)\b/i.test(part)) {
+          editorCost = parsed;
+        } else if (amount === null) {
+          amount = parsed;
+        } else if (editorCost === null) {
+          editorCost = parsed;
+        }
         continue;
       }
     }
@@ -339,6 +456,7 @@ function parseDelimitedOrderShorthand(snapshot, trimmed, today) {
     editor,
     explicitUnassigned,
     amount,
+    editorCost,
     category: resolvedCategory,
     deadline,
     title,
@@ -690,6 +808,35 @@ function detectAppControlCommand(db, snapshot, trimmed, lower, matchedClient, ma
       mode: 'offline',
     });
   }
+  if (/\b(sync|push|update)\b/i.test(lower) && /\b(google\s+sheets?|sheets?|spreadsheet|syntra)\b/i.test(lower) && !/\b(export|download|import|upload)\b/i.test(lower)) {
+    return finalizeResponse({
+      intent: 'app_control',
+      answer: 'Syncing ledger to your linked Google Sheet now.',
+      actions: [{ type: 'sync_sheet', label: 'Sync Google Sheet' }],
+      drafts: [],
+      warnings: [],
+      mode: 'offline',
+    });
+  }
+  if (/\b(open|show|view|launch)\b/i.test(lower) && /\b(google\s+sheets?|sheets?|spreadsheet|syntra)\b/i.test(lower) && !/\b(export|download|import|upload)\b/i.test(lower)) {
+    const wants2026 = /\b2026\b/.test(lower);
+    const sheetUrl = wants2026
+      ? snapshot.settings?.sheets_archive_url ||
+        'https://docs.google.com/spreadsheets/d/1Lrdlg0cZtitrxcvw39fs8dmLQ2DIKMEQhy4CtpT7sGo/edit'
+      : snapshot.settings?.sheets_spreadsheet_url ||
+        'https://docs.google.com/spreadsheets/d/1j4EvYPNuIJclRkiN75GtOdu-ARrEI--FPZZSZiC91Ug/edit';
+    const label = wants2026 ? 'Open Syntra - 2026' : 'Open Syntra - 2027';
+    return finalizeResponse({
+      intent: 'app_control',
+      answer: wants2026
+        ? 'Opening your archived **Syntra - 2026** Google Sheet.'
+        : 'Opening your linked **Syntra - 2027** Google Sheet.',
+      actions: [{ type: 'open_sheet', url: sheetUrl, label }],
+      drafts: [],
+      warnings: [],
+      mode: 'offline',
+    });
+  }
   if (/\b(sync)\b/i.test(lower) && /\b(cloud|now|netlify|remote)\b/i.test(lower)) {
     return finalizeResponse({
       intent: 'app_control',
@@ -1019,15 +1166,20 @@ function parseOfflineCommandCore(db, text, history = []) {
       patch.editor_id = matchedEditor.id;
       patch.editor_name = matchedEditor.name;
     }
-    if (amount !== null) {
-      if (/\b(editor|cost|fee|payout)\b/.test(lower) && matchedEditor) {
-        patch.editor_cost = amount;
-      } else if (/\b(paid|received|client|price|rate|amount|bill)\b/.test(lower) && !/\beditor\b/.test(lower)) {
-        patch.amount = amount;
-      } else if (matchedEditor && !/\b(client|amount|price|bill|rate)\b/.test(lower)) {
-        patch.editor_cost = amount;
+    const updPrices = parseExplicitPrices(trimmed, matchedEditor);
+    if (updPrices.editorCost !== null) {
+      patch.editor_cost = updPrices.editorCost;
+    }
+    if (updPrices.clientAmount !== null) {
+      // If user said e.g. "SYN0066 ayan 300" (only 1 unlabeled number + editor name + no client price word), treat it as editor cost
+      if (
+        updPrices.editorCost === null &&
+        matchedEditor &&
+        !/\b(client|bill|charge|price|rate|amount|paid|received)\b/i.test(lower)
+      ) {
+        patch.editor_cost = updPrices.clientAmount;
       } else {
-        patch.amount = amount;
+        patch.amount = updPrices.clientAmount;
       }
     }
     if (/\bdelivered\b/.test(lower)) patch.production_status = 'Delivered';
@@ -1212,16 +1364,9 @@ function parseOfflineCommandCore(db, text, history = []) {
 
     const drafts = multiParts.map((part) => {
       const cat = detectCategory(part, baseCategory);
-      const itemAmt = parseAmountToken(part);
       const itemEditor = findMatchingEditor(snapshot.editors, part) || matchedEditor;
+      const itemPrices = parseExplicitPrices(part, itemEditor);
       const title = cleanTopicTitle(part, matchedClient, itemEditor, cat);
-      const suggestedRate =
-        itemAmt ??
-        (cat === 'Shorts'
-          ? matchedClient?.default_rate_shorts ?? null
-          : cat === 'Video Edit'
-          ? matchedClient?.default_rate_video ?? null
-          : null);
 
       return {
         type: 'order',
@@ -1233,11 +1378,11 @@ function parseOfflineCommandCore(db, text, history = []) {
         brief: part,
         billing_type: /\b(monthly|package|retainer)\b/i.test(trimmed) ? 'monthly_package' : 'one_off',
         service_period: '',
-        amount: itemAmt,
-        suggested_amount: itemAmt == null ? suggestedRate : null,
+        amount: itemPrices.clientAmount,
+        suggested_amount: null,
         editor_id: itemEditor?.id ?? null,
         editor_name: itemEditor?.name ?? '',
-        editor_cost: itemEditor?.is_self ? 0 : itemEditor?.default_rate_shorts && cat === 'Shorts' ? itemEditor.default_rate_shorts : 0,
+        editor_cost: itemEditor?.is_self ? 0 : itemPrices.editorCost ?? 0,
         production_deadline: detectDateFromText(part, today) || sharedDeadline,
         payment_due_date: null,
       };
@@ -1273,7 +1418,15 @@ function parseOfflineCommandCore(db, text, history = []) {
   }
 
   const effectiveEditor = explicitUnassigned ? null : delimited?.editor || matchedEditor;
-  const effectiveAmount = delimited?.amount !== undefined && delimited?.amount !== null ? delimited.amount : amount;
+  const dualPrices = parseExplicitPrices(trimmed, effectiveEditor);
+  const effectiveAmount =
+    delimited?.amount !== undefined && delimited?.amount !== null
+      ? delimited.amount
+      : dualPrices.clientAmount;
+  const explicitEditorCost =
+    delimited?.editorCost !== undefined && delimited?.editorCost !== null
+      ? delimited.editorCost
+      : dualPrices.editorCost;
   const category = delimited?.category || detectCategory(trimmed, 'Shorts');
   const pkg = detectDeliverablePackage(trimmed, category);
   const title = delimited?.title || cleanTopicTitle(trimmed, effectiveClient, effectiveEditor, category);
@@ -1286,74 +1439,32 @@ function parseOfflineCommandCore(db, text, history = []) {
       ? `${trimmed} (${pkg.quantity} units @ ₹${unitRate}/unit)`
       : trimmed;
 
-  const sugg = autoSuggestFromSnapshot(snapshot, {
-    clientId: effectiveClient?.id ?? null,
-    clientName: effectiveClientName,
-    category,
-    amount: effectiveAmount,
-    quantity: pkg.quantity,
-  });
+  // NEVER auto-assign editors or guess client/editor prices — owner tells Jarvis explicitly.
+  const resolvedEditor = effectiveEditor || null;
+  const resolvedEditorCost = resolvedEditor?.is_self ? 0 : explicitEditorCost ?? 0;
 
-  const suggestedRate =
-    effectiveAmount ??
-    sugg.clientRate?.amount ??
-    (category === 'Shorts'
-      ? effectiveClient?.default_rate_shorts ?? null
-      : category === 'Video Edit'
-      ? effectiveClient?.default_rate_video ?? null
-      : null);
-
-  // Self-fulfill editor, editor cost, deadline & due date whenever price is known and editor wasn't omitted as unassigned
-  const canSelfFulfillEditor = !explicitUnassigned && effectiveAmount !== null && !effectiveEditor && Boolean(sugg.editor);
-  const resolvedEditor = effectiveEditor
-    ? effectiveEditor
-    : canSelfFulfillEditor
-    ? { id: sugg.editor.id, name: sugg.editor.name, is_self: sugg.editor.is_self }
-    : null;
-
-  const resolvedEditorCost = effectiveEditor
-    ? effectiveEditor.is_self
-      ? 0
-      : category === 'Shorts' && effectiveEditor.default_rate_shorts
-      ? round2(effectiveEditor.default_rate_shorts * pkg.quantity)
-      : sugg.editor && sugg.editor.id === effectiveEditor.id && sugg.editor.suggestedCost != null
-      ? sugg.editor.suggestedCost
-      : 0
-    : canSelfFulfillEditor
-    ? sugg.editor.suggestedCost ?? 0
-    : 0;
-
-  const resolvedDeadline = explicitDeadline || (effectiveAmount !== null ? sugg.deadline.date : null);
   const autoFilledFields = [];
   if (pkg.quantity > 1) autoFilledFields.push(`${pkg.quantity} units`);
-  if (canSelfFulfillEditor) autoFilledFields.push(`editor → ${resolvedEditor.name}`);
-  if (canSelfFulfillEditor && resolvedEditorCost > 0) autoFilledFields.push(`cost → ₹${resolvedEditorCost}`);
-  if (!explicitDeadline && resolvedDeadline) autoFilledFields.push(`due → ${resolvedDeadline}`);
+  if (explicitEditorCost !== null && resolvedEditor) autoFilledFields.push(`editor cost → ₹${resolvedEditorCost}`);
 
   const warnings = [];
   if (!effectiveClient && !effectiveClientName) {
     warnings.push('No client matched — type client name or pick below before saving.');
   }
   if (effectiveAmount === null) {
-    warnings.push(
-      suggestedRate != null
-        ? `No price specified (suggested usual rate: ₹${suggestedRate}, or confirm as Rate Pending).`
-        : 'No price specified — will save as Rate Pending (TBD) unless you reply with an amount.'
-    );
+    warnings.push('No client price specified — will save as Rate Pending (TBD) until you tell Jarvis.');
   }
-  if (!effectiveEditor && !canSelfFulfillEditor) {
-    warnings.push('No editor assigned — will save as Unassigned (reply with editor name to assign).');
+  if (!resolvedEditor) {
+    warnings.push('No editor assigned — will save as Unassigned until you tell Jarvis.');
+  } else if (!resolvedEditor.is_self && explicitEditorCost === null) {
+    warnings.push(`No editor pay set for ${resolvedEditor.name} — will save as ₹0 until you tell Jarvis.`);
   }
 
   return {
     intent: 'order',
-    answer: canSelfFulfillEditor
-      ? `Auto-fulfilled ${pkg.quantity > 1 ? `${pkg.quantity}× ${category}` : category} · **${title}**${
-          effectiveClientName ? ` for **${effectiveClientName}**` : ''
-        } (${autoFilledFields.join(', ')}).`
-      : `Drafted **${title}** (${category})${effectiveClientName ? ` for **${effectiveClientName}**` : ''}${
-          resolvedEditor ? ` → **${resolvedEditor.name}**` : ' · Unassigned'
-        }${effectiveAmount != null ? ` · **${formatINR(effectiveAmount)}**` : ' · Rate Pending'}.`,
+    answer: `Drafted **${title}** (${category})${effectiveClientName ? ` for **${effectiveClientName}**` : ''}${
+      resolvedEditor ? ` → **${resolvedEditor.name}** (pay ₹${resolvedEditorCost})` : ' · Unassigned'
+    }${effectiveAmount != null ? ` · **${formatINR(effectiveAmount)}**` : ' · Rate Pending'}.`,
     drafts: [
       {
         type: 'order',
@@ -1366,17 +1477,16 @@ function parseOfflineCommandCore(db, text, history = []) {
         billing_type: billingType,
         service_period: billingType === 'monthly_package' ? today.slice(0, 7) : '',
         amount: effectiveAmount,
-        suggested_amount: effectiveAmount == null ? suggestedRate : null,
+        suggested_amount: null,
         quantity: pkg.quantity,
         unit_rate: unitRate,
         editor_id: resolvedEditor?.id ?? null,
         editor_name: resolvedEditor?.name ?? '',
         editor_cost: resolvedEditorCost,
-        production_deadline: resolvedDeadline,
-        payment_due_date: effectiveAmount !== null ? sugg.paymentDue.date : null,
+        production_deadline: explicitDeadline || null,
+        payment_due_date: null,
         production_status: resolvedEditor ? 'Assigned' : 'Unassigned',
         auto_filled_fields: autoFilledFields,
-        suggestions: sugg,
       },
     ],
     warnings,
@@ -1467,16 +1577,8 @@ export function autoSuggestFromSnapshot(
     }
   }
 
-  // Fallback average agency payout ratio when chosen editor has no priced ratio yet
-  const agencyRatios = orders
-    .filter((o) => o.amount > 0 && o.editor_cost > 0 && !o.editor_is_self)
-    .map((o) => o.editor_cost / o.amount)
-    .filter((r) => r > 0 && r <= 0.95);
-  const agencyAvgRatio =
-    agencyRatios.length > 0
-      ? agencyRatios.reduce((s, r) => s + r, 0) / agencyRatios.length
-      : 0.55;
-
+  // Only compute a historical payout reference when THIS editor actually has past priced orders.
+  // Never invent a fake 55% or agency-average fallback rate.
   let editorSuggestion = null;
   if (ranked.length > 0) {
     const [bestEditorId, stats] = ranked[0];
@@ -1485,16 +1587,10 @@ export function autoSuggestFromSnapshot(
       const avgRatio =
         stats.ratios.length > 0
           ? stats.ratios.reduce((s, r) => s + r, 0) / stats.ratios.length
-          : agencyAvgRatio;
+          : null;
       const numericAmt = amount !== null && amount !== undefined && amount !== '' ? Number(amount) : null;
-      let suggestedCost = null;
-      if (numericAmt && numericAmt > 0) {
-        suggestedCost = round2(numericAmt * avgRatio);
-      } else if (category === 'Shorts' && ed.default_rate_shorts) {
-        suggestedCost = round2(ed.default_rate_shorts * Math.max(1, quantity || 1));
-      } else if (category === 'Video Edit' && ed.default_rate_video) {
-        suggestedCost = round2(ed.default_rate_video * Math.max(1, quantity || 1));
-      }
+      const suggestedCost =
+        avgRatio !== null && numericAmt && numericAmt > 0 ? round2(numericAmt * avgRatio) : null;
 
       editorSuggestion = {
         id: ed.id,
@@ -1503,7 +1599,7 @@ export function autoSuggestFromSnapshot(
         confidence: stats.count >= 3 ? 'high' : 'medium',
         reason,
         suggestedCost,
-        avgCostPct: Math.round(avgRatio * 100),
+        avgCostPct: avgRatio !== null ? Math.round(avgRatio * 100) : null,
       };
     }
   }
@@ -1980,19 +2076,22 @@ export async function runAiCommand(db, text, history = []) {
 
   const systemPrompt = `You are JARVIS, an ultra-sharp, tactical, concise executive co-pilot for an Indian creative/video-editing agency (INR ₹). Respond in crisp, direct JARVIS style without fluff.
 Today's date: ${today}.
-Clients: ${snapshot.clients.map((c) => `${c.name} (id:${c.id}, due:₹${c.outstanding_due}, rate_shorts:${c.default_rate_shorts ?? 'none'})`).join('; ')}.
+Clients: ${snapshot.clients.map((c) => `${c.name} (id:${c.id}, due:₹${c.outstanding_due})`).join('; ')}.
 Editors: ${snapshot.editors.map((e) => `${e.name} (id:${e.id}, is_self:${e.is_self}, due:₹${e.payout_due})`).join('; ')}.
 Recent Orders: ${snapshot.orders.slice(0, 15).map((o) => `${o.order_code}(id:${o.id}):${o.client_name}/${o.title}/${o.category}/₹${o.amount ?? 'TBD'}/paid:₹${o.allocated_paid}/ed:${o.editor_name || 'none'}(₹${o.editor_cost})/${o.production_status}`).join('; ')}.
 KPIs: Billed ₹${snapshot.kpis.total_billed}, Collected ₹${snapshot.kpis.total_collected}, Receivable ₹${snapshot.kpis.total_receivable}, Editor Due ₹${snapshot.kpis.total_editor_due}, Gross Profit ₹${snapshot.kpis.gross_project_profit} (${snapshot.kpis.gross_margin_pct}%), Collection Rate ${a.collection_rate_pct ?? 0}%, Avg Order ₹${a.avg_order_value ?? 0}.${recentHistoryText}
 
 Rules:
-- You control BOTH ledger records AND the UI (navigation, modals, filters, WhatsApp reminders, exports, cloud sync).
+- You control BOTH ledger records AND the UI (navigation, modals, filters, WhatsApp reminders, exports, cloud sync, Google Sheets sync).
 - Resolve pronouns ("them", "him", "that order", "it") using the recent chat context above.
-- NEVER invent unknown client prices. If client amount is unknown, set amount to null.
-- Recognize package quantities like "30 static ads for 10k" -> category:"Static Ads", title:"30 Static Ads", quantity:30, amount:10000, billing_type:"monthly_package".
-- Understand short keyword shorthand like "shilpa morning routine rohan 600", "bloom | skincare reel | unassigned", or "zara video launch 2k" (extract client, video title, category, optional editor, and optional price).
-- If the user says "unassigned", "no editor", or "without editor", set editor_id to null and editor_name to "".
-- If the user didn't name an editor on a priced order (and didn't say unassigned), you may leave editor_id null so EditDesk auto-suggests or let it stay unassigned if uncertain.
+- STRICT PRICING RULE: NEVER invent, guess, estimate, or calculate client "amount" OR "editor_cost" from past orders, ratios, percentages, or default rates.
+- If the owner did NOT explicitly state the client price in their message, set "amount": null.
+- If the owner did NOT explicitly state what to pay the editor in their message, set "editor_cost": 0.
+- If the owner gave both client price and editor pay (e.g. "shilpa christmas reel 1000 aryan 400" or "shilpa reel price 1000 pay aryan 400"), set "amount": 1000 and "editor_cost": 400.
+- If the owner updates an order with editor pay (e.g. "SYN0066 ayan 300", "editor cost 350 for SYN0066", "pay aryan 400 on SYN0067"), set patch.editor_cost and do NOT overwrite patch.amount.
+- NEVER assign an editor the owner did not name — set editor_id: null and editor_name: "" unless explicitly named.
+- Recognize package quantities like "30 static ads for 10k" -> category:"Static Ads", title:"30 Static Ads", quantity:30, amount:10000, billing_type:"monthly_package", editor_id:null, editor_cost:0.
+- Understand short keyword shorthand like "shilpa morning routine rohan 600", "bloom | skincare reel | unassigned", or "zara | launch video | 2k | kabir | 800".
 - Keep "spoken_summary" concise (1-2 plain sentences without markdown) for summary badges.
 - Return STRICT JSON matching:
 {
@@ -2007,6 +2106,8 @@ Rules:
     // { "type":"whatsapp_reminder", "client_id":number|null, "order_id":number|null }
     // { "type":"export_data", "format":"csv"|"backup" }
     // { "type":"sync_cloud" }
+    // { "type":"sync_sheet" }
+    // { "type":"open_sheet" }
   ],
   "drafts": [
     // For order/batch_orders:
@@ -2057,47 +2158,41 @@ Rules:
             d.editor_name = matchedEd.name;
           }
           const qty = Math.max(1, Number(d.quantity || 1));
-          const sugg = autoSuggestFromSnapshot(snapshot, {
-            clientId: d.client_id ?? null,
-            clientName: d.client_name || '',
-            category: d.category || 'Shorts',
-            amount: d.amount ?? null,
-            quantity: qty,
-          });
           const explicitUnassigned = /\b(unassigned|no\s+editor|without\s+editor|tbd\s+editor)\b/i.test(text);
-          const autoFilled = [];
+          const userTokens = parseAllAmountTokens(text);
+          const userPrices = parseExplicitPrices(text, matchedEd);
+
+          // Hard-guard: never allow LLM to hallucinate unnamed editors or unstated prices.
           if (explicitUnassigned) {
             d.editor_id = null;
             d.editor_name = '';
             d.editor_cost = 0;
-          } else if (!d.editor_id && d.amount !== null && sugg.editor) {
-            d.editor_id = sugg.editor.id;
-            d.editor_name = sugg.editor.name;
-            autoFilled.push(`editor → ${sugg.editor.name}`);
+          } else if (!matchedEd) {
+            d.editor_id = null;
+            d.editor_name = '';
+            d.editor_cost = 0;
+          } else if (matchedEd.is_self) {
+            d.editor_cost = 0;
           }
-          if ((d.editor_cost === undefined || d.editor_cost === null || Number(d.editor_cost) === 0) && d.editor_id && d.amount > 0) {
-            const edObj = snapshot.editors.find((e) => e.id === Number(d.editor_id));
-            if (edObj && !edObj.is_self && sugg.editor?.suggestedCost) {
-              d.editor_cost = sugg.editor.suggestedCost;
-              autoFilled.push(`cost → ₹${d.editor_cost}`);
-            }
+
+          if (userTokens.length === 0) {
+            d.amount = null;
+            d.editor_cost = 0;
+          } else if (userTokens.length === 1 && !userPrices.hasEditorCostLabel) {
+            // Single unlabeled number — never invent a separate editor_cost on top of it
+            d.editor_cost = 0;
+          } else {
+            d.editor_cost = Number(d.editor_cost || 0);
           }
-          if (!d.production_deadline && sugg.deadline) {
-            d.production_deadline = sugg.deadline.date;
-            autoFilled.push(`due → ${sugg.deadline.date}`);
-          }
-          if (!d.payment_due_date && d.amount !== null && sugg.paymentDue) {
-            d.payment_due_date = sugg.paymentDue.date;
-          }
-          if (d.amount == null && sugg.clientRate) {
-            d.suggested_amount = sugg.clientRate.amount;
-          }
+          if (!Number.isFinite(d.editor_cost) || d.editor_cost < 0) d.editor_cost = 0;
+          d.suggested_amount = null;
+
           if (qty > 1 && d.amount > 0) {
             d.unit_rate = round2(d.amount / qty);
           }
           d.quantity = qty;
-          d.auto_filled_fields = autoFilled;
-          d.suggestions = sugg;
+          d.auto_filled_fields = [];
+          d.production_status = d.editor_id ? 'Assigned' : 'Unassigned';
         } else if (d.type === 'client_payment' && d.client_id) {
           d.open_orders = snapshot.orders
             .filter((o) => o.client_id === Number(d.client_id) && o.balance_due > 0)

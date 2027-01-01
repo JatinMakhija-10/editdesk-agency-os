@@ -32,6 +32,14 @@ import {
   transcribeAudio,
 } from './aiService.mjs';
 import { importSpreadsheetCsv, previewSpreadsheetCsv } from './csvImportService.mjs';
+import {
+  DEFAULT_SHEETS_SPREADSHEET_URL,
+  buildSyntraSheetPayload,
+  ensureSheetsSecret,
+  extractSpreadsheetId,
+  generateAppsScriptCode,
+  pushToGoogleSheets,
+} from './sheetsSyncService.mjs';
 
 export function parseCookies(cookieHeader = '') {
   const out = {};
@@ -513,6 +521,36 @@ export async function handleApiRequest({
       return { ...jsonResp(200, { result, snapshot: getWorkspaceSnapshot(db) }), mutated: 'csv_imported' };
     }
 
+    if (method === 'GET' && pathname === '/api/sheets/status') {
+      const payload = buildSyntraSheetPayload(db);
+      const settings = getSettingMap(db);
+      return jsonResp(200, {
+        ok: true,
+        spreadsheetUrl: payload.spreadsheetUrl || DEFAULT_SHEETS_SPREADSHEET_URL,
+        spreadsheetId: payload.spreadsheetId,
+        rowCount: payload.rowCount,
+        webhookConfigured: Boolean(String(settings.sheets_webhook_url || '').trim()),
+        syncEnabled: settings.sheets_sync_enabled === '1',
+        lastSync: settings.sheets_last_sync || '',
+        lastError: settings.sheets_last_error || '',
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/sheets/script') {
+      const settings = getSettingMap(db);
+      const spreadsheetUrl = String(settings.sheets_spreadsheet_url || DEFAULT_SHEETS_SPREADSHEET_URL).trim();
+      const spreadsheetId = extractSpreadsheetId(spreadsheetUrl) || extractSpreadsheetId(DEFAULT_SHEETS_SPREADSHEET_URL);
+      const syncYear = String(settings.sheets_sync_year ?? '2027').trim();
+      const secret = ensureSheetsSecret(db);
+      const script = generateAppsScriptCode({ spreadsheetId, secret, syncYear });
+      return jsonResp(200, { ok: true, spreadsheetId, spreadsheetUrl, syncYear, script });
+    }
+
+    if (method === 'POST' && pathname === '/api/sheets/sync') {
+      const syncRes = await pushToGoogleSheets(db, body || {});
+      return jsonResp(200, { ...syncRes, snapshot: getWorkspaceSnapshot(db) });
+    }
+
     if (method === 'PATCH' && pathname === '/api/settings') {
       const allowed = [
         'agency_name',
@@ -532,6 +570,12 @@ export async function handleApiRequest({
         'cloud_url',
         'cloud_pin',
         'cloud_sync_enabled',
+        'sheets_spreadsheet_url',
+        'sheets_archive_url',
+        'sheets_sync_year',
+        'sheets_webhook_url',
+        'sheets_secret',
+        'sheets_sync_enabled',
       ];
       const secretKeys = new Set([
         'ai_api_key',
@@ -543,15 +587,21 @@ export async function handleApiRequest({
       const stmt = db.prepare('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)');
       for (const k of allowed) {
         if (body[k] === undefined) continue;
-        if (k === 'pin_enabled' || k === 'minimize_to_tray' || k === 'cloud_sync_enabled' || k === 'ai_auto_fulfill') {
+        if (
+          k === 'pin_enabled' ||
+          k === 'minimize_to_tray' ||
+          k === 'cloud_sync_enabled' ||
+          k === 'ai_auto_fulfill' ||
+          k === 'sheets_sync_enabled'
+        ) {
           stmt.run(k, body[k] ? '1' : '0');
         } else if (secretKeys.has(k)) {
           if (body[`clear_${k}`] || body.clear_ai_key) stmt.run(k, '');
           else if (String(body[k]).trim()) stmt.run(k, String(body[k]).trim());
-        } else if (k === 'cloud_pin') {
+        } else if (k === 'cloud_pin' || k === 'sheets_secret') {
           if (String(body[k]).trim()) stmt.run(k, String(body[k]).trim());
         } else {
-          stmt.run(k, String(body[k]));
+          stmt.run(k, String(body[k]).trim());
         }
       }
       logActivity(db, 'settings_updated', 'Updated agency & sync settings', 'system', null);

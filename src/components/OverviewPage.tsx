@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Copy, IndianRupee, Wallet } from 'lucide-react';
+import { Copy } from 'lucide-react';
 import { api, formatINR, formatPct } from '../api';
 import type { DashboardAnalytics, MonthlySummary, Order, WorkspaceSnapshot } from '../types';
 
@@ -45,54 +45,56 @@ function formatWholeINR(value: number): string {
   return `₹${rounded.toLocaleString('en-IN')}`;
 }
 
-/** Tactile machined dark-titanium card object rendered purely in CSS/SVG for the hero receipt card. */
+/** Tactile liquid-titanium settlement card visual rendered purely in CSS/SVG for the hero receipt card. */
 const SettlementCardVisual: React.FC<{ latestCode: string; prefix: string }> = ({
   latestCode,
   prefix,
 }) => {
   const tailDigits = latestCode.replace(/\D/g, '').slice(-4).padStart(4, '0');
   return (
-    <div className="pointer-events-none relative hidden h-28 w-44 shrink-0 select-none sm:block">
+    <div className="pointer-events-none relative hidden h-24 w-40 shrink-0 select-none sm:block">
       <div
-        className="absolute right-0 top-1 h-24 w-36 rounded-xl border border-[#f0b443]/15"
+        className="absolute right-1 top-1 h-20 w-32 rounded-2xl border border-white/[0.1]"
         style={{
-          background: 'linear-gradient(145deg, #2b2318 0%, #171410 65%, #110f0c 100%)',
-          transform: 'rotate(-8deg) translate(8px, -4px)',
-          boxShadow: 'inset 0 1px 0 rgba(255,218,140,0.14), 0 12px 24px rgba(0,0,0,0.5)',
+          background: 'linear-gradient(145deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.025) 100%)',
+          transform: 'rotate(-7deg) translate(4px, -2px)',
+          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18)',
         }}
       />
       <div
-        className="absolute bottom-0 left-0 flex h-24 w-38 flex-col justify-between rounded-xl border border-[#f0b443]/25 p-3"
+        className="absolute bottom-0.5 left-0 flex h-20 w-34 flex-col justify-between rounded-2xl border border-white/[0.2] p-2.5"
         style={{
-          background: 'linear-gradient(135deg, #352b1d 0%, #1e1913 55%, #12100d 100%)',
-          transform: 'rotate(-14deg) translateY(8px)',
-          boxShadow: 'inset 0 1px 0 rgba(255,220,145,0.22), 0 18px 30px rgba(0,0,0,0.65)',
+          background:
+            'linear-gradient(140deg, rgba(240,185,75,0.22) 0%, rgba(255,255,255,0.10) 40%, rgba(22,21,26,0.72) 100%)',
+          transform: 'rotate(-10deg)',
+          boxShadow:
+            'inset 0 1px 0 rgba(255,255,255,0.34), 0 12px 26px -12px rgba(0,0,0,0.85)',
         }}
       >
         <div className="flex items-center justify-between">
-          <svg width="20" height="15" viewBox="0 0 20 15" fill="none" aria-hidden="true">
+          <svg width="18" height="13" viewBox="0 0 20 15" fill="none" aria-hidden="true">
             <rect
               x="0.5"
               y="0.5"
               width="19"
               height="14"
               rx="2.5"
-              fill="#4b3c28"
-              stroke="rgba(240,180,67,0.38)"
+              fill="rgba(240,185,75,0.2)"
+              stroke="rgba(255,232,176,0.42)"
             />
-            <line x1="6.5" y1="0.5" x2="6.5" y2="14.5" stroke="rgba(240,180,67,0.24)" />
-            <line x1="13.5" y1="0.5" x2="13.5" y2="14.5" stroke="rgba(240,180,67,0.24)" />
-            <line x1="0.5" y1="7.5" x2="19.5" y2="7.5" stroke="rgba(240,180,67,0.24)" />
+            <line x1="6.5" y1="0.5" x2="6.5" y2="14.5" stroke="rgba(255,232,176,0.24)" />
+            <line x1="13.5" y1="0.5" x2="13.5" y2="14.5" stroke="rgba(255,232,176,0.24)" />
+            <line x1="0.5" y1="7.5" x2="19.5" y2="7.5" stroke="rgba(255,232,176,0.24)" />
           </svg>
           <img
             src="/logo.png"
             alt=""
-            className="h-5 w-5 object-contain drop-shadow-[0_1px_4px_rgba(240,180,67,0.35)]"
+            className="h-4.5 w-4.5 object-contain"
           />
         </div>
-        <div className="font-mono text-[10px] tracking-[0.14em] text-[#f3efe8]/85 tabular-nums">
+        <div className="font-mono text-[9.5px] tracking-[0.14em] text-[#f8f5ef]/92 tabular-nums">
           •••• •••• {tailDigits}
-          <div className="mt-0.5 text-[8px] tracking-widest text-[#e5a93c]">{prefix} LEDGER</div>
+          <div className="mt-0.5 text-[7.5px] tracking-widest text-[#f0b94b]">{prefix} LEDGER</div>
         </div>
       </div>
     </div>
@@ -236,13 +238,13 @@ const MirroredAgencyChart: React.FC<MirroredChartProps> = ({
             </div>
           </div>
 
-          <div className="inline-flex rounded-lg border border-[#ededed]/[0.08] bg-[#141415] p-0.5 text-xs">
+          <div className="inline-flex rounded-lg border border-white/[0.10] bg-black/25 p-0.5 text-xs">
             {(['cashflow', 'cumulative', 'margin'] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => setChartMode(m)}
                 className={`h-7 rounded-md px-2.5 capitalize ${
-                  chartMode === m ? 'bg-[#232325] text-[#ededed]' : 'text-[#85858b] hover:text-[#ededed]'
+                  chartMode === m ? 'bg-white/[0.075] text-[#ededed]' : 'text-[#85858b] hover:text-[#ededed]'
                 }`}
               >
                 {m === 'margin' ? 'Margin %' : m}
@@ -391,13 +393,13 @@ const MirroredAgencyChart: React.FC<MirroredChartProps> = ({
         </div>
 
         <div className="flex flex-col items-end gap-2.5">
-          <div className="inline-flex rounded-lg border border-[#ededed]/[0.08] bg-[#141415] p-0.5 text-xs">
+          <div className="inline-flex rounded-lg border border-white/[0.10] bg-black/25 p-0.5 text-xs">
             {(['cashflow', 'cumulative', 'margin'] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => setChartMode(m)}
                 className={`h-7 rounded-md px-2.5 capitalize ${
-                  chartMode === m ? 'bg-[#232325] text-[#ededed]' : 'text-[#85858b] hover:text-[#ededed]'
+                  chartMode === m ? 'bg-white/[0.075] text-[#ededed]' : 'text-[#85858b] hover:text-[#ededed]'
                 }`}
               >
                 {m === 'margin' ? 'Margin %' : m}
@@ -440,16 +442,6 @@ const MirroredAgencyChart: React.FC<MirroredChartProps> = ({
         className="h-[200px] w-full overflow-visible select-none sm:h-[250px] md:h-[290px]"
         onMouseLeave={() => setHoveredIdx(null)}
       >
-        <defs>
-          <filter id="seriesGlow" x="-10%" y="-25%" width="120%" height="150%">
-            <feGaussianBlur stdDeviation="2.8" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
         {upTicks.map((t, idx) => {
           const y = yUp(t);
           return (
@@ -535,7 +527,7 @@ const MirroredAgencyChart: React.FC<MirroredChartProps> = ({
           </>
         )}
 
-        <g filter="url(#seriesGlow)">
+        <g>
           {chartMode === 'cashflow' && (
             <>
               <path d={smoothPath(cat2Pts)} fill="none" stroke="#e06c9f" strokeWidth="1.75" strokeLinecap="round" />
@@ -781,9 +773,9 @@ export const OverviewPage: React.FC<OverviewProps> = ({
           <h1 className="text-[32px] font-normal leading-[1.12] tracking-[-0.025em] text-[#ededed]">
             {monthName} <span className="text-[#73737a]">{year}</span>
           </h1>
-          <p className="mt-1.5 text-xs text-[#85858b] tabular-nums">
+          <p className="mt-1.5 text-xs text-[#9c958a] tabular-nums">
             {kpis.total_orders === 0
-              ? `${snapshot.clients.length} clients & ${editors.length} editors ready · Add first order`
+              ? `${snapshot.clients.length} clients & ${editors.length} editors ready · Next order ${settings.order_prefix}0001`
               : `${kpis.total_orders} ${kpis.total_orders === 1 ? 'order' : 'orders'} · ${formatPct(analytics.collection_rate_pct)} collected · Avg ticket ${formatWholeINR(analytics.avg_order_value)}`}
           </p>
         </div>
@@ -791,16 +783,14 @@ export const OverviewPage: React.FC<OverviewProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => onRecordPayment()}
-            className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#ededed]/[0.08] bg-[#1e1e21] px-3.5 text-[13px] font-normal text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:bg-[#26262a] active:scale-[0.98]"
+            className="glass-btn inline-flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-medium text-[#f5f3ef] active:scale-[0.98]"
           >
-            <IndianRupee className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
             Client payment
           </button>
           <button
             onClick={() => onRecordPayout()}
-            className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#ededed]/[0.08] bg-[#1e1e21] px-3.5 text-[13px] font-normal text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:bg-[#26262a] active:scale-[0.98]"
+            className="glass-btn inline-flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-medium text-[#f5f3ef] active:scale-[0.98]"
           >
-            <Wallet className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
             Pay editor
           </button>
         </div>
@@ -808,7 +798,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
 
       {/* Row 1: Hero Asymmetric Stat Cards */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="studio-card flex items-end justify-between gap-4 overflow-hidden rounded-2xl p-6 lg:col-span-5">
+        <div className="studio-card flex items-center justify-between gap-4 overflow-hidden rounded-[22px] p-6 lg:col-span-5">
           <div className="min-w-0">
             <div className="text-[13px] text-[#a1a1a6]">Collected</div>
             <div className="mt-3 text-[32px] font-medium leading-none tracking-[-0.025em] tabular-nums text-[#ededed]">
@@ -824,7 +814,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
           <SettlementCardVisual latestCode={latestOrderCode} prefix={settings.order_prefix} />
         </div>
 
-        <div className="studio-card flex flex-col justify-between rounded-2xl p-6 lg:col-span-4">
+        <div className="studio-card flex flex-col justify-between rounded-[22px] p-6 lg:col-span-4">
           <div className="text-[13px] text-[#a1a1a6]">Gross profit</div>
           <div className="mt-3 text-[32px] font-medium leading-none tracking-[-0.025em] tabular-nums text-[#ededed]">
             {formatWholeINR(kpis.gross_project_profit)}
@@ -837,7 +827,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
           </div>
         </div>
 
-        <div className="studio-card flex flex-col justify-between rounded-2xl p-6 lg:col-span-3">
+        <div className="studio-card flex flex-col justify-between rounded-[22px] p-6 lg:col-span-3">
           <div className="text-[13px] text-[#a1a1a6]">Payouts due</div>
           <div className="mt-3 text-[32px] font-medium leading-none tracking-[-0.025em] tabular-nums text-[#ededed]">
             {formatWholeINR(kpis.total_editor_due)}
@@ -855,7 +845,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
       </div>
 
       {/* Row 2: Hero Interactive Chart */}
-      <div className="studio-card rounded-2xl p-6">
+      <div className="studio-card rounded-[22px] p-6">
         <MirroredAgencyChart
           months={monthlySummary}
           orders={orders}
@@ -867,7 +857,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
 
       {/* Row 3: Deep Studio Analytics — Breakdown (7 cols) + Agency Health & Economics (5 cols) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="studio-card rounded-2xl p-6 lg:col-span-7">
+        <div className="studio-card rounded-[22px] p-6 lg:col-span-7">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-medium text-[#ededed]">Studio breakdown</h2>
@@ -875,7 +865,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
                 Revenue share, margins, editor load, and unpaid aging
               </p>
             </div>
-            <div className="inline-flex rounded-lg border border-[#ededed]/[0.08] bg-[#141415] p-0.5 text-xs">
+            <div className="inline-flex rounded-lg border border-white/[0.10] bg-black/25 p-0.5 text-xs">
               {(
                 [
                   { id: 'clients', label: 'Clients' },
@@ -889,7 +879,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
                   onClick={() => setBreakdownTab(t.id)}
                   className={`h-7 rounded-md px-2.5 ${
                     breakdownTab === t.id
-                      ? 'bg-[#232325] text-[#ededed]'
+                      ? 'bg-white/[0.075] text-[#ededed]'
                       : 'text-[#85858b] hover:text-[#ededed]'
                   }`}
                 >
@@ -902,7 +892,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
           {breakdownTab === 'clients' && (
             <div className="space-y-3">
               {analytics.top_clients.length === 0 ? (
-                <div className="rounded-xl border border-[#ededed]/[0.06] bg-[#141415] px-4 py-6 text-center text-xs text-[#85858b]">
+                <div className="rounded-xl border border-white/[0.07] bg-black/20 px-4 py-6 text-center text-xs text-[#85858b]">
                   {snapshot.clients.length} clients in directory · Revenue breakdown appears once orders are added
                 </div>
               ) : (
@@ -917,7 +907,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') onNavigate('clients');
                       }}
-                      className="cursor-pointer rounded-lg p-1.5 hover:bg-[#232325]/50"
+                      className="cursor-pointer rounded-lg p-1.5 hover:bg-white/[0.055]"
                     >
                       <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
                         <span className="font-medium text-[#ededed]">
@@ -936,7 +926,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
                           )}
                         </span>
                       </div>
-                      <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-[#232325]">
+                      <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-white/[0.075]">
                         <div
                           className="h-full rounded-full bg-[#e5a93c]/75"
                           style={{ width: `${pctBar}%` }}
@@ -952,7 +942,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
           {breakdownTab === 'services' && (
             <div className="space-y-3">
               {analytics.service_economics.length === 0 ? (
-                <div className="rounded-xl border border-[#ededed]/[0.06] bg-[#141415] px-4 py-6 text-center text-xs text-[#85858b]">
+                <div className="rounded-xl border border-white/[0.07] bg-black/20 px-4 py-6 text-center text-xs text-[#85858b]">
                   No service data recorded yet
                 </div>
               ) : (
@@ -972,7 +962,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
                           <span className="text-[#4cc38a]">{formatPct(s.profit_pct)}</span>
                         </span>
                       </div>
-                      <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-[#232325]">
+                      <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-white/[0.075]">
                         <div
                           className="h-full rounded-full bg-[#4cc38a]/75"
                           style={{ width: `${pctBar}%` }}
@@ -988,7 +978,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
           {breakdownTab === 'editors' && (
             <div className="space-y-3">
               {analytics.editor_performance.length === 0 ? (
-                <div className="rounded-xl border border-[#ededed]/[0.06] bg-[#141415] px-4 py-6 text-center text-xs text-[#85858b]">
+                <div className="rounded-xl border border-white/[0.07] bg-black/20 px-4 py-6 text-center text-xs text-[#85858b]">
                   No editors configured yet
                 </div>
               ) : (
@@ -1006,7 +996,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') onNavigate('editors');
                       }}
-                      className="cursor-pointer rounded-lg p-1.5 hover:bg-[#232325]/50"
+                      className="cursor-pointer rounded-lg p-1.5 hover:bg-white/[0.055]"
                     >
                       <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
                         <span className="font-medium text-[#ededed]">
@@ -1024,7 +1014,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
                           )}
                         </span>
                       </div>
-                      <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-[#232325]">
+                      <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-white/[0.075]">
                         <div
                           className="h-full rounded-full bg-[#5b9cf6]/80"
                           style={{ width: `${pctBar}%` }}
@@ -1040,26 +1030,26 @@ export const OverviewPage: React.FC<OverviewProps> = ({
           {breakdownTab === 'aging' && (
             <div className="space-y-3">
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                <div className="rounded-xl border border-[#ededed]/[0.07] bg-[#141415] p-3.5">
+                <div className="rounded-xl border border-white/[0.08] bg-black/22 p-3.5">
                   <div className="text-xs text-[#85858b]">0–7 days due</div>
                   <div className="mt-1.5 font-mono text-lg font-medium tabular-nums text-[#ededed]">
                     {formatWholeINR(analytics.receivables_aging.current_0_7)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-[#ededed]/[0.07] bg-[#141415] p-3.5">
+                <div className="rounded-xl border border-white/[0.08] bg-black/22 p-3.5">
                   <div className="text-xs text-[#85858b]">8–30 days</div>
                   <div className="mt-1.5 font-mono text-lg font-medium tabular-nums text-[#e5a93c]">
                     {formatWholeINR(analytics.receivables_aging.bucket_8_30)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-[#ededed]/[0.07] bg-[#141415] p-3.5">
+                <div className="rounded-xl border border-white/[0.08] bg-black/22 p-3.5">
                   <div className="text-xs text-[#85858b]">30+ days overdue</div>
                   <div className="mt-1.5 font-mono text-lg font-medium tabular-nums text-[#e5484d]">
                     {formatWholeINR(analytics.receivables_aging.bucket_over_30)}
                   </div>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ededed]/[0.07] bg-[#141415] px-4 py-3 text-xs text-[#a1a1a6]">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-black/22 px-4 py-3 text-xs text-[#a1a1a6]">
                 <span>
                   Unpaid orders: <strong className="font-mono text-[#ededed]">{analytics.receivables_aging.count_unpaid}</strong> · Rate pending:{' '}
                   <strong className="font-mono text-[#ededed]">{analytics.rate_pending_count}</strong>
@@ -1084,7 +1074,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
                 {formatPct(analytics.collection_rate_pct)} collected
               </span>
             </div>
-            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[#232325]">
+            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/[0.075]">
               <div
                 className="h-full rounded-full bg-[#4cc38a]"
                 style={{ width: `${Math.min(100, analytics.collection_rate_pct)}%` }}
@@ -1093,25 +1083,25 @@ export const OverviewPage: React.FC<OverviewProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="rounded-xl border border-[#ededed]/[0.07] bg-[#141415] p-3">
+            <div className="rounded-xl border border-white/[0.08] bg-black/22 p-3">
               <div className="text-[#85858b]">Avg order value</div>
               <div className="mt-1 font-mono text-base font-medium tabular-nums text-[#ededed]">
                 {formatWholeINR(analytics.avg_order_value)}
               </div>
             </div>
-            <div className="rounded-xl border border-[#ededed]/[0.07] bg-[#141415] p-3">
+            <div className="rounded-xl border border-white/[0.08] bg-black/22 p-3">
               <div className="text-[#85858b]">Profit per order</div>
               <div className="mt-1 font-mono text-base font-medium tabular-nums text-[#4cc38a]">
                 {formatWholeINR(analytics.avg_profit_per_order)}
               </div>
             </div>
-            <div className="rounded-xl border border-[#ededed]/[0.07] bg-[#141415] p-3">
+            <div className="rounded-xl border border-white/[0.08] bg-black/22 p-3">
               <div className="text-[#85858b]">Top client share</div>
               <div className="mt-1 font-mono text-base font-medium tabular-nums text-[#ededed]">
                 {formatPct(analytics.top_client_concentration_pct)}
               </div>
             </div>
-            <div className="rounded-xl border border-[#ededed]/[0.07] bg-[#141415] p-3">
+            <div className="rounded-xl border border-white/[0.08] bg-black/22 p-3">
               <div className="text-[#85858b]">Operating expenses</div>
               <div className="mt-1 font-mono text-base font-medium tabular-nums text-[#ededed]">
                 {formatWholeINR(kpis.total_expenses)}
@@ -1134,7 +1124,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
               <div className="text-xs text-[#85858b]">No active jobs yet</div>
             ) : (
               <>
-                <div className="flex h-2 overflow-hidden rounded-full bg-[#232325]">
+                <div className="flex h-2 overflow-hidden rounded-full bg-white/[0.075]">
                   {analytics.pipeline_stages
                     .filter((st) => st.count > 0)
                     .map((st) => (
@@ -1167,13 +1157,13 @@ export const OverviewPage: React.FC<OverviewProps> = ({
 
           {/* Payment Method Mix */}
           {analytics.payment_method_mix.length > 0 && (
-            <div className="border-t border-[#ededed]/[0.06] pt-3">
+            <div className="border-t border-white/[0.07] pt-3">
               <div className="mb-2 text-xs text-[#a1a1a6]">Collection methods</div>
               <div className="flex flex-wrap gap-2 text-xs">
                 {analytics.payment_method_mix.map((pm) => (
                   <span
                     key={pm.method}
-                    className="rounded-md border border-[#ededed]/[0.08] bg-[#141415] px-2.5 py-1 font-mono text-[11px] tabular-nums text-[#ededed]"
+                    className="rounded-md border border-white/[0.10] bg-black/25 px-2.5 py-1 font-mono text-[11px] tabular-nums text-[#ededed]"
                   >
                     {pm.method} {formatPct(pm.share_pct)}
                   </span>
@@ -1186,7 +1176,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
 
       {/* Row 4: Needs Attention (7 cols) + Recent Activity (5 cols) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="studio-card rounded-2xl p-6 lg:col-span-7">
+        <div className="studio-card rounded-[22px] p-6 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-sm font-medium text-[#ededed]">
               Needs attention{' '}
@@ -1203,11 +1193,11 @@ export const OverviewPage: React.FC<OverviewProps> = ({
           </div>
 
           {attentionRows.length === 0 ? (
-            <div className="rounded-xl border border-[#ededed]/[0.06] bg-[#141415] px-4 py-6 text-center text-[13px] text-[#85858b]">
+            <div className="rounded-xl border border-white/[0.07] bg-black/20 px-4 py-6 text-center text-[13px] text-[#85858b]">
               No unassigned jobs, overdue items, or pending payouts
             </div>
           ) : (
-            <div className="divide-y divide-[#ededed]/[0.06] rounded-xl border border-[#ededed]/[0.07] bg-[#141415]">
+            <div className="divide-y divide-white/[0.07] rounded-xl border border-white/[0.08] bg-black/22">
               {attentionRows.slice(0, 7).map((row) => (
                 <div
                   key={row.key}
@@ -1220,7 +1210,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
                       row.onClick();
                     }
                   }}
-                  className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[#1c1c1f] sm:px-4"
+                  className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-white/[0.07] sm:px-4"
                 >
                   <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3">
                     <span
@@ -1253,7 +1243,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
                           copyReminder(row.reminderOrder!.id, row.reminderOrder!.clientName, e)
                         }
                         title="Copy WhatsApp reminder"
-                        className="inline-flex h-6 items-center gap-1 rounded border border-[#ededed]/[0.08] bg-[#19191b] px-2 text-[11px] text-[#85858b] hover:border-[#e5a93c]/40 hover:text-[#e5a93c]"
+                        className="inline-flex h-6 items-center gap-1 rounded glass-card px-2 text-[11px] text-[#85858b] hover:border-[#e5a93c]/40 hover:text-[#e5a93c]"
                       >
                         <Copy className="h-3 w-3" strokeWidth={1.5} />
                         Remind
@@ -1269,7 +1259,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
           )}
         </div>
 
-        <div className="studio-card rounded-2xl p-6 lg:col-span-5">
+        <div className="studio-card rounded-[22px] p-6 lg:col-span-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-sm font-medium text-[#ededed]">Recent activity</h2>
             <button
@@ -1279,7 +1269,7 @@ export const OverviewPage: React.FC<OverviewProps> = ({
               Open P&amp;L
             </button>
           </div>
-          <div className="max-h-72 divide-y divide-[#ededed]/[0.06] overflow-y-auto pr-1">
+          <div className="max-h-72 divide-y divide-white/[0.07] overflow-y-auto pr-1">
             {recentActivity.slice(0, 8).map((act) => (
               <div key={act.id} className="py-2.5 first:pt-0 last:pb-0">
                 <div className="text-[13px] leading-snug text-[#a1a1a6]">{act.summary}</div>

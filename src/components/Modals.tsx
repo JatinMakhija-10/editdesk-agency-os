@@ -26,12 +26,12 @@ import type {
 import { spreadsheetFileToCsvText } from '../utils/spreadsheetToCsv';
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] px-3 text-[13px] text-[#ededed] placeholder-[#85858b] focus:border-[#ededed]/25 focus:outline-none';
-const labelCls = 'mb-1.5 block text-xs text-[#a1a1a6]';
+  'glass-input h-9 w-full rounded-xl px-3 text-[13px] placeholder-[#8c857b]';
+const labelCls = 'mb-1.5 block text-xs text-[#b4ada2]';
 const primaryBtnCls =
-  'studio-gold-btn inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-4 text-[13px] font-semibold active:scale-[0.98] disabled:opacity-50';
+  'studio-gold-btn inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-4 text-[13px] font-semibold active:scale-[0.98] disabled:opacity-50';
 const secondaryBtnCls =
-  'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3.5 text-[13px] font-normal text-[#ededed] hover:bg-[#2a2a2d] active:scale-[0.98]';
+  'glass-btn inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-3.5 text-[13px] font-normal text-[#f5f3ef] active:scale-[0.98]';
 
 /* 1. Create / Edit Order Modal */
 export const OrderModal: React.FC<{
@@ -179,12 +179,12 @@ export const OrderModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center glass-overlay p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-[#ededed]/[0.08] bg-[#19191b] p-5 sm:rounded-2xl"
+        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl glass-modal p-5 sm:rounded-[26px]"
       >
-        <div className="flex items-center justify-between border-b border-[#ededed]/[0.08] pb-3">
+        <div className="flex items-center justify-between border-b border-white/[0.10] pb-3">
           <div>
             <h2 className="text-base font-medium text-[#ededed]">
               {existingOrder ? `Edit ${existingOrder.order_code}` : 'New order'}
@@ -200,7 +200,7 @@ export const OrderModal: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -214,7 +214,7 @@ export const OrderModal: React.FC<{
               list="order-clients-list"
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
-              placeholder="Bloom Care"
+              placeholder="Shilpa"
               className={inputCls}
             />
             <datalist id="order-clients-list">
@@ -292,9 +292,6 @@ export const OrderModal: React.FC<{
                 setEditorId(val);
                 const ed = snapshot.editors.find((x) => String(x.id) === val);
                 if (ed?.is_self) setEditorCost('0');
-                else if (ed?.default_rate_shorts && category === 'Shorts' && editorCost === '0') {
-                  setEditorCost(String(ed.default_rate_shorts));
-                }
               }}
               className={inputCls}
             >
@@ -365,42 +362,19 @@ export const OrderModal: React.FC<{
             />
           </div>
 
-          {!existingOrder && autoSugg && (
-            <div className="sm:col-span-3 rounded-lg border border-[#e5a93c]/20 bg-[#141415] p-3 text-xs">
+          {!existingOrder && autoSugg && (autoSugg.clientRate || autoSugg.editor || autoSugg.deadline) && (
+            <div className="sm:col-span-3 rounded-lg border border-[#e5a93c]/20 bg-black/25 p-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] text-[#e5a93c]">Smart auto-fill suggestions</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (autoSugg.clientRate && !amount) {
-                      setAmount(String(autoSugg.clientRate.amount));
-                    }
-                    if (autoSugg.editor) {
-                      setEditorId(String(autoSugg.editor.id));
-                      if (autoSugg.editor.suggestedCost != null) {
-                        setEditorCost(String(autoSugg.editor.suggestedCost));
-                      }
-                    }
-                    if (autoSugg.deadline?.date && !prodDeadline) {
-                      setProdDeadline(autoSugg.deadline.date);
-                    }
-                    if (autoSugg.paymentDue?.date && !payDueDate) {
-                      setPayDueDate(autoSugg.paymentDue.date);
-                    }
-                  }}
-                  className="rounded border border-[#e5a93c]/35 bg-[#e5a93c]/10 px-2 py-0.5 text-[11px] font-medium text-[#e5a93c] hover:bg-[#e5a93c]/20"
-                >
-                  Auto-fill all
-                </button>
+                <span className="font-mono text-[11px] text-[#e5a93c]">History reference (click to apply manually)</span>
               </div>
               <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-[#a1a1a6]">
                 {autoSugg.clientRate && (
                   <button
                     type="button"
                     onClick={() => setAmount(String(autoSugg.clientRate!.amount))}
-                    className="rounded border border-[#ededed]/[0.08] bg-[#19191b] px-2 py-1 hover:border-[#e5a93c]/40 hover:text-[#ededed]"
+                    className="rounded glass-card px-2 py-1 hover:border-[#e5a93c]/40 hover:text-[#ededed]"
                   >
-                    Rate: {formatINR(autoSugg.clientRate.amount)} ({autoSugg.clientRate.reason})
+                    Last rate: {formatINR(autoSugg.clientRate.amount)} ({autoSugg.clientRate.reason})
                   </button>
                 )}
                 {autoSugg.editor && (
@@ -412,11 +386,11 @@ export const OrderModal: React.FC<{
                         setEditorCost(String(autoSugg.editor!.suggestedCost));
                       }
                     }}
-                    className="rounded border border-[#ededed]/[0.08] bg-[#19191b] px-2 py-1 hover:border-[#e5a93c]/40 hover:text-[#ededed]"
+                    className="rounded glass-card px-2 py-1 hover:border-[#e5a93c]/40 hover:text-[#ededed]"
                   >
                     Editor: {autoSugg.editor.name}
-                    {autoSugg.editor.suggestedCost != null
-                      ? ` · ${formatINR(autoSugg.editor.suggestedCost)} (${autoSugg.editor.avgCostPct}%)`
+                    {autoSugg.editor.suggestedCost != null && autoSugg.editor.avgCostPct != null
+                      ? ` · past avg ${formatINR(autoSugg.editor.suggestedCost)} (${autoSugg.editor.avgCostPct}%)`
                       : ''}
                   </button>
                 )}
@@ -424,7 +398,7 @@ export const OrderModal: React.FC<{
                   <button
                     type="button"
                     onClick={() => setProdDeadline(autoSugg.deadline.date)}
-                    className="rounded border border-[#ededed]/[0.08] bg-[#19191b] px-2 py-1 hover:border-[#e5a93c]/40 hover:text-[#ededed]"
+                    className="rounded glass-card px-2 py-1 hover:border-[#e5a93c]/40 hover:text-[#ededed]"
                   >
                     Deadline: {autoSugg.deadline.date} ({autoSugg.deadline.days}d)
                   </button>
@@ -455,7 +429,7 @@ export const OrderModal: React.FC<{
                 setNotes(e.target.value);
               }}
               placeholder="Deliverable details or raw footage link"
-              className="w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] p-3 text-[13px] text-[#ededed] placeholder-[#85858b] focus:border-[#ededed]/25 focus:outline-none"
+              className="w-full rounded-lg border border-white/[0.10] bg-black/25 p-3 text-[13px] text-[#ededed] placeholder-[#85858b] focus:border-[#f0b94b]/50 focus:outline-none"
             />
           </div>
         </div>
@@ -491,7 +465,7 @@ export const OrderModal: React.FC<{
         )}
 
         {existingOrder && deleteMode === 'allocated' && (
-          <div className="mt-4 space-y-2.5 rounded-xl border border-[#e5484d]/30 bg-[#141415] p-3.5 text-xs">
+          <div className="mt-4 space-y-2.5 rounded-xl border border-[#e5484d]/30 bg-black/25 p-3.5 text-xs">
             <div className="font-medium text-[#ededed]">
               {existingOrder.order_code} has allocated payments or payouts
             </div>
@@ -511,7 +485,7 @@ export const OrderModal: React.FC<{
                 type="button"
                 disabled={deleting}
                 onClick={() => executeDelete({ force: true, removeExclusivePayments: false })}
-                className="inline-flex h-8 items-center rounded-lg border border-[#ededed]/[0.1] bg-[#232325] px-3 text-xs text-[#ededed] hover:bg-[#2a2a2d] disabled:opacity-50"
+                className="inline-flex h-8 items-center rounded-lg border border-[#ededed]/[0.1] bg-white/[0.075] px-3 text-xs text-[#ededed] hover:bg-white/[0.13] disabled:opacity-50"
               >
                 Delete order (keep as advance)
               </button>
@@ -527,13 +501,13 @@ export const OrderModal: React.FC<{
           </div>
         )}
 
-        <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#ededed]/[0.08] pt-4">
+        <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/[0.10] pt-4">
           {existingOrder ? (
             <button
               type="button"
               disabled={deleting || saving}
               onClick={handleDelete}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#e5484d] hover:bg-[#2a2a2d] disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3 text-xs text-[#e5484d] hover:bg-white/[0.13] disabled:opacity-50"
             >
               <Trash2 className="h-4 w-4" strokeWidth={1.5} />
               {deleting ? 'Deleting' : 'Delete'}
@@ -630,18 +604,18 @@ export const RecordPaymentModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center glass-overlay p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[#ededed]/[0.08] bg-[#19191b] p-5 sm:rounded-2xl"
+        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl glass-modal p-5 sm:rounded-[26px]"
       >
-        <div className="flex items-center justify-between border-b border-[#ededed]/[0.08] pb-3">
+        <div className="flex items-center justify-between border-b border-white/[0.10] pb-3">
           <h2 className="text-base font-medium text-[#ededed]">Record client payment</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -717,8 +691,8 @@ export const RecordPaymentModal: React.FC<{
                   onClick={() => setMode(m.id as any)}
                   className={`h-9 rounded-lg border px-2 text-xs font-medium ${
                     mode === m.id
-                      ? 'border-[#e5a93c]/50 bg-[#232325] text-[#ededed]'
-                      : 'border-[#ededed]/[0.08] bg-[#141415] text-[#85858b] hover:text-[#ededed]'
+                      ? 'border-[#e5a93c]/50 bg-white/[0.075] text-[#ededed]'
+                      : 'border-white/[0.10] bg-black/25 text-[#85858b] hover:text-[#ededed]'
                   }`}
                 >
                   {m.label}
@@ -728,7 +702,7 @@ export const RecordPaymentModal: React.FC<{
           </div>
 
           {mode === 'selected' && (
-            <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-[#ededed]/[0.08] bg-[#141415] p-3 text-xs">
+            <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-white/[0.10] bg-black/25 p-3 text-xs">
               {openOrders.length === 0 ? (
                 <div className="text-[#85858b]">No priced unpaid orders for this client</div>
               ) : (
@@ -758,14 +732,14 @@ export const RecordPaymentModal: React.FC<{
           )}
 
           {Number(amount) > 0 && (
-            <div className="rounded-lg border border-[#ededed]/[0.08] bg-[#141415] p-3 text-xs">
+            <div className="rounded-lg border border-white/[0.10] bg-black/25 p-3 text-xs">
               <div className="font-medium text-[#ededed]">Allocation preview</div>
               {preview.lines.length > 0 ? (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {preview.lines.map((l) => (
                     <span
                       key={l.code}
-                      className="rounded bg-[#232325] px-2 py-1 font-mono text-[11px] tabular-nums text-[#ededed]"
+                      className="rounded bg-white/[0.075] px-2 py-1 font-mono text-[11px] tabular-nums text-[#ededed]"
                     >
                       {l.code} {formatINR(l.amt)}
                     </span>
@@ -795,7 +769,7 @@ export const RecordPaymentModal: React.FC<{
           </div>
         </div>
 
-        <div className="mt-5 flex justify-end gap-2 border-t border-[#ededed]/[0.08] pt-4">
+        <div className="mt-5 flex justify-end gap-2 border-t border-white/[0.10] pt-4">
           <button type="button" onClick={onClose} className={secondaryBtnCls}>
             Cancel
           </button>
@@ -860,18 +834,18 @@ export const RecordPayoutModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center glass-overlay p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[#ededed]/[0.08] bg-[#19191b] p-5 sm:rounded-2xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl glass-modal p-5 sm:rounded-[26px]"
       >
-        <div className="flex items-center justify-between border-b border-[#ededed]/[0.08] pb-3">
+        <div className="flex items-center justify-between border-b border-white/[0.10] pb-3">
           <h2 className="text-base font-medium text-[#ededed]">Pay editor</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -940,8 +914,8 @@ export const RecordPayoutModal: React.FC<{
               onClick={() => setMode('fifo')}
               className={`h-9 rounded-lg border px-3 text-xs font-medium ${
                 mode === 'fifo'
-                  ? 'border-[#e5a93c]/50 bg-[#232325] text-[#ededed]'
-                  : 'border-[#ededed]/[0.08] bg-[#141415] text-[#85858b]'
+                  ? 'border-[#e5a93c]/50 bg-white/[0.075] text-[#ededed]'
+                  : 'border-white/[0.10] bg-black/25 text-[#85858b]'
               }`}
             >
               Oldest submitted first
@@ -951,15 +925,15 @@ export const RecordPayoutModal: React.FC<{
               onClick={() => setMode('selected')}
               className={`h-9 rounded-lg border px-3 text-xs font-medium ${
                 mode === 'selected'
-                  ? 'border-[#e5a93c]/50 bg-[#232325] text-[#ededed]'
-                  : 'border-[#ededed]/[0.08] bg-[#141415] text-[#85858b]'
+                  ? 'border-[#e5a93c]/50 bg-white/[0.075] text-[#ededed]'
+                  : 'border-white/[0.10] bg-black/25 text-[#85858b]'
               }`}
             >
               Pick submitted jobs
             </button>
           </div>
 
-          <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-[#ededed]/[0.08] bg-[#141415] p-3 text-xs">
+          <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-white/[0.10] bg-black/25 p-3 text-xs">
             {submittedOpen.length === 0 ? (
               <div className="text-[#85858b]">
                 No submitted unpaid jobs for this editor
@@ -992,7 +966,7 @@ export const RecordPayoutModal: React.FC<{
           </div>
         </div>
 
-        <div className="mt-5 flex justify-end gap-2 border-t border-[#ededed]/[0.08] pt-4">
+        <div className="mt-5 flex justify-end gap-2 border-t border-white/[0.10] pt-4">
           <button type="button" onClick={onClose} className={secondaryBtnCls}>
             Cancel
           </button>
@@ -1059,9 +1033,9 @@ export const MobileConnectModal: React.FC<{
     modeTab === 'cloud' && info?.cloudQr ? info.cloudQr : info?.primaryQr || null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-[#ededed]/[0.08] bg-[#19191b] p-5 sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-[#ededed]/[0.08] pb-3">
+    <div className="fixed inset-0 z-50 flex items-end justify-center glass-overlay p-0 sm:items-center sm:p-4">
+      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl glass-modal p-5 sm:rounded-[26px]">
+        <div className="flex items-center justify-between border-b border-white/[0.10] pb-3">
           <div className="flex items-center gap-2">
             <Smartphone className="h-4 w-4 text-[#a1a1a6]" strokeWidth={1.5} />
             <h2 className="text-base font-medium text-[#ededed]">Connect iPhone</h2>
@@ -1069,7 +1043,7 @@ export const MobileConnectModal: React.FC<{
           <button
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -1079,12 +1053,12 @@ export const MobileConnectModal: React.FC<{
           <div className="py-10 text-center text-xs text-[#85858b]">Detecting connection options</div>
         ) : (
           <div className="mt-4 space-y-4 text-xs">
-            <div className="inline-flex gap-1 rounded-lg border border-[#ededed]/[0.08] bg-[#141415] p-1">
+            <div className="inline-flex gap-1 rounded-lg border border-white/[0.10] bg-black/25 p-1">
               <button
                 onClick={() => setModeTab('cloud')}
                 className={`h-8 rounded-md px-3 text-xs font-medium ${
                   modeTab === 'cloud'
-                    ? 'bg-[#232325] text-[#ededed]'
+                    ? 'bg-white/[0.075] text-[#ededed]'
                     : 'text-[#85858b] hover:text-[#ededed]'
                 }`}
               >
@@ -1094,7 +1068,7 @@ export const MobileConnectModal: React.FC<{
                 onClick={() => setModeTab('lan')}
                 className={`h-8 rounded-md px-3 text-xs font-medium ${
                   modeTab === 'lan'
-                    ? 'bg-[#232325] text-[#ededed]'
+                    ? 'bg-white/[0.075] text-[#ededed]'
                     : 'text-[#85858b] hover:text-[#ededed]'
                 }`}
               >
@@ -1103,7 +1077,7 @@ export const MobileConnectModal: React.FC<{
             </div>
 
             {modeTab === 'cloud' && !info.cloudUrl ? (
-              <div className="rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-4 text-[#a1a1a6] space-y-2">
+              <div className="rounded-xl border border-white/[0.10] bg-black/25 p-4 text-[#a1a1a6] space-y-2">
                 <div className="flex items-center gap-2 font-medium text-[#ededed]">
                   <Cloud className="h-4 w-4 text-[#e5a93c]" strokeWidth={1.5} />
                   Anywhere cloud sync not linked yet
@@ -1114,7 +1088,7 @@ export const MobileConnectModal: React.FC<{
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="flex flex-col items-center rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-4 text-center">
+                <div className="flex flex-col items-center rounded-xl border border-white/[0.10] bg-black/25 p-4 text-center">
                   <div className="mb-3 flex items-center gap-1.5 text-xs font-medium text-[#ededed]">
                     <QrCode className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
                     {modeTab === 'cloud' ? 'Anywhere iPhone QR code' : 'Local Wi-Fi QR code'}
@@ -1134,20 +1108,20 @@ export const MobileConnectModal: React.FC<{
                       navigator.clipboard?.writeText(activeUrl);
                       onNotify('Copied iPhone URL');
                     }}
-                    className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
+                    className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3 text-xs text-[#ededed] hover:bg-white/[0.13]"
                   >
                     <Copy className="h-3.5 w-3.5 text-[#85858b]" strokeWidth={1.5} />
                     Copy URL
                   </button>
                 </div>
 
-                <div className="space-y-3 rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-4">
+                <div className="space-y-3 rounded-xl border border-white/[0.10] bg-black/25 p-4">
                   <div className="flex items-center justify-between text-[#ededed]">
                     <span className="flex items-center gap-1.5 font-medium">
                       <Shield className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
                       Owner PIN
                     </span>
-                    <span className="rounded bg-[#232325] px-2 py-0.5 font-mono text-xs text-[#e5a93c]">
+                    <span className="rounded bg-white/[0.075] px-2 py-0.5 font-mono text-xs text-[#e5a93c]">
                       {info.pinEnabled || modeTab === 'cloud' ? info.mobilePin : 'Disabled'}
                     </span>
                   </div>
@@ -1175,7 +1149,7 @@ export const MobileConnectModal: React.FC<{
                       <button
                         disabled={syncing}
                         onClick={handlePullCloud}
-                        className="h-8 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
+                        className="h-8 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3 text-xs text-[#ededed] hover:bg-white/[0.13]"
                       >
                         Pull cloud updates
                       </button>
@@ -1183,7 +1157,7 @@ export const MobileConnectModal: React.FC<{
                   )}
 
                   {modeTab === 'lan' && (
-                    <div className="rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] p-3 text-xs text-[#a1a1a6]">
+                    <div className="rounded-lg glass-card p-3 text-xs text-[#a1a1a6]">
                       <div className="flex items-center gap-1.5 font-medium text-[#ededed]">
                         <Laptop className="h-3.5 w-3.5 text-[#85858b]" strokeWidth={1.5} />
                         Tailscale private tunnel
@@ -1231,6 +1205,19 @@ export const SettingsModal: React.FC<{
   const [cloudUrl, setCloudUrl] = useState(s.cloud_url || '');
   const [cloudPin, setCloudPin] = useState('');
   const [cloudSyncEnabled, setCloudSyncEnabled] = useState(Boolean(s.cloud_sync_enabled));
+  const [sheetsUrl, setSheetsUrl] = useState(
+    s.sheets_spreadsheet_url ||
+      'https://docs.google.com/spreadsheets/d/1j4EvYPNuIJclRkiN75GtOdu-ARrEI--FPZZSZiC91Ug/edit'
+  );
+  const [sheetsArchiveUrl, setSheetsArchiveUrl] = useState(
+    s.sheets_archive_url ||
+      'https://docs.google.com/spreadsheets/d/1Lrdlg0cZtitrxcvw39fs8dmLQ2DIKMEQhy4CtpT7sGo/edit'
+  );
+  const [sheetsSyncYear, setSheetsSyncYear] = useState(s.sheets_sync_year ?? '2027');
+  const [sheetsWebhookUrl, setSheetsWebhookUrl] = useState(s.sheets_webhook_url || '');
+  const [sheetsSyncEnabled, setSheetsSyncEnabled] = useState(Boolean(s.sheets_sync_enabled));
+  const [syncingSheets, setSyncingSheets] = useState(false);
+  const [copyingScript, setCopyingScript] = useState(false);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
@@ -1249,6 +1236,11 @@ export const SettingsModal: React.FC<{
         openrouter_api_key: openrouterKey,
         openai_api_key: openaiKey,
         ai_auto_fulfill: aiAutoFulfill,
+        sheets_spreadsheet_url: sheetsUrl.trim(),
+        sheets_archive_url: sheetsArchiveUrl.trim(),
+        sheets_sync_year: sheetsSyncYear.trim(),
+        sheets_webhook_url: sheetsWebhookUrl.trim(),
+        sheets_sync_enabled: sheetsSyncEnabled,
       };
       if (!isCloudRuntime) {
         payload.minimize_to_tray = minimizeToTray;
@@ -1318,6 +1310,42 @@ export const SettingsModal: React.FC<{
     }
   };
 
+  const handleCopySheetsScript = async () => {
+    setCopyingScript(true);
+    try {
+      await api.updateSettings({
+        sheets_spreadsheet_url: sheetsUrl.trim(),
+        sheets_archive_url: sheetsArchiveUrl.trim(),
+        sheets_sync_year: sheetsSyncYear.trim(),
+        sheets_webhook_url: sheetsWebhookUrl.trim(),
+        sheets_sync_enabled: sheetsSyncEnabled,
+      });
+      const res = await api.sheetsScript();
+      await navigator.clipboard.writeText(res.script);
+      onNotify('Apps Script copied — paste in Sheet -> Extensions -> Apps Script -> Deploy Web App');
+    } catch (err: any) {
+      onNotify(err.message || 'Could not copy Apps Script', true);
+    } finally {
+      setCopyingScript(false);
+    }
+  };
+
+  const handleSyncSheetsNow = async () => {
+    setSyncingSheets(true);
+    try {
+      const res = await api.sheetsSync({
+        spreadsheet_url: sheetsUrl.trim(),
+        webhook_url: sheetsWebhookUrl.trim(),
+      });
+      onRefresh(res.snapshot);
+      onNotify(`Synced ${res.syncedRows} orders to Google Sheet`);
+    } catch (err: any) {
+      onNotify(err.message || 'Sheets sync failed', true);
+    } finally {
+      setSyncingSheets(false);
+    }
+  };
+
   const handleResetSeed = async () => {
     try {
       const res = await api.resetSeed();
@@ -1345,18 +1373,18 @@ export const SettingsModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center glass-overlay p-0 sm:items-center sm:p-4">
       <form
         onSubmit={handleSave}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-[#ededed]/[0.08] bg-[#19191b] sm:rounded-2xl"
+        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl glass-modal sm:rounded-[26px]"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-[#ededed]/[0.08] px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-white/[0.10] px-5 py-4">
           <h2 className="text-base font-medium text-[#ededed]">Settings</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -1373,7 +1401,7 @@ export const SettingsModal: React.FC<{
           </div>
 
           {!isCloudRuntime && (
-            <div className="space-y-2.5 rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-3.5">
+            <div className="space-y-2.5 rounded-xl border border-white/[0.10] bg-black/25 p-3.5">
               <div className="flex items-center justify-between">
                 <span className="font-medium text-[#ededed]">Cloud sync (anywhere iPhone)</span>
                 <label className="flex items-center gap-2 text-[#a1a1a6]">
@@ -1421,7 +1449,7 @@ export const SettingsModal: React.FC<{
                       type="button"
                       disabled={syncing}
                       onClick={handlePushSync}
-                      className="h-8 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-2.5 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
+                      className="h-8 rounded-lg border border-white/[0.10] bg-white/[0.075] px-2.5 text-xs text-[#ededed] hover:bg-white/[0.13]"
                     >
                       Push local → cloud
                     </button>
@@ -1429,7 +1457,7 @@ export const SettingsModal: React.FC<{
                       type="button"
                       disabled={syncing}
                       onClick={handlePullSync}
-                      className="h-8 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-2.5 text-xs text-[#ededed] hover:bg-[#2a2a2d]"
+                      className="h-8 rounded-lg border border-white/[0.10] bg-white/[0.075] px-2.5 text-xs text-[#ededed] hover:bg-white/[0.13]"
                     >
                       Pull cloud → local
                     </button>
@@ -1439,7 +1467,111 @@ export const SettingsModal: React.FC<{
             </div>
           )}
 
-          <div className="space-y-2.5 rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-3.5">
+          <div className="space-y-2.5 rounded-xl border border-white/[0.10] bg-black/25 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium text-[#ededed]">
+                Google Sheets Live Sync (Syntra - {sheetsSyncYear || 'All'})
+              </span>
+              <label className="flex items-center gap-2 text-[#a1a1a6]">
+                <input
+                  type="checkbox"
+                  checked={sheetsSyncEnabled}
+                  onChange={(e) => setSheetsSyncEnabled(e.target.checked)}
+                  className="accent-[#e5a93c]"
+                />
+                Auto-sync
+              </label>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+              <div className="sm:col-span-3">
+                <label className={labelCls}>Active Google Sheet URL (2027)</label>
+                <input
+                  value={sheetsUrl}
+                  onChange={(e) => setSheetsUrl(e.target.value)}
+                  placeholder="https://docs.google.com/spreadsheets/d/.../edit"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Sync year</label>
+                <input
+                  value={sheetsSyncYear}
+                  onChange={(e) => setSheetsSyncYear(e.target.value)}
+                  placeholder="2027"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+            <div>
+              <label className={labelCls}>2026 Archive Sheet URL (read-only reference)</label>
+              <input
+                value={sheetsArchiveUrl}
+                onChange={(e) => setSheetsArchiveUrl(e.target.value)}
+                placeholder="https://docs.google.com/spreadsheets/d/.../edit"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>
+                Apps Script Web App URL (for live auto-push from Desktop &amp; iPhone)
+              </label>
+              <input
+                value={sheetsWebhookUrl}
+                onChange={(e) => setSheetsWebhookUrl(e.target.value)}
+                placeholder="https://script.google.com/macros/s/.../exec"
+                className={inputCls}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] text-[#85858b]">
+                {s.sheets_last_error
+                  ? `Last error: ${s.sheets_last_error}`
+                  : s.sheets_last_sync
+                  ? `Last synced ${new Date(s.sheets_last_sync).toLocaleString('en-IN')}`
+                  : `Syncs ${sheetsSyncYear || 'all'} orders only — 2026 stays archived`}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {sheetsArchiveUrl.trim() && (
+                  <a
+                    href={sheetsArchiveUrl.trim()}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-8 items-center rounded-lg border border-white/[0.10] bg-white/[0.075] px-2.5 text-xs text-[#a1a1a6] hover:bg-white/[0.13] hover:text-[#ededed]"
+                  >
+                    2026 Archive
+                  </a>
+                )}
+                {sheetsUrl.trim() && (
+                  <a
+                    href={sheetsUrl.trim()}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-8 items-center rounded-lg border border-white/[0.10] bg-white/[0.075] px-2.5 text-xs text-[#ededed] hover:bg-white/[0.13]"
+                  >
+                    Open {sheetsSyncYear || ''} Sheet
+                  </a>
+                )}
+                <button
+                  type="button"
+                  disabled={copyingScript}
+                  onClick={handleCopySheetsScript}
+                  className="h-8 rounded-lg border border-white/[0.10] bg-white/[0.075] px-2.5 text-xs text-[#ededed] hover:bg-white/[0.13] disabled:opacity-50"
+                >
+                  {copyingScript ? 'Copying...' : 'Copy Apps Script'}
+                </button>
+                <button
+                  type="button"
+                  disabled={syncingSheets || !sheetsWebhookUrl.trim()}
+                  onClick={handleSyncSheetsNow}
+                  className="h-8 rounded-lg border border-[#e5a93c]/35 bg-[#e5a93c]/10 px-2.5 text-xs text-[#e5a93c] hover:bg-[#e5a93c]/20 disabled:opacity-50"
+                >
+                  {syncingSheets ? 'Syncing...' : 'Sync now'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 rounded-xl border border-white/[0.10] bg-black/25 p-3.5">
             <label className="flex items-center justify-between text-[#ededed]">
               <span>Require PIN on mobile and remote devices</span>
               <input
@@ -1455,20 +1587,20 @@ export const SettingsModal: React.FC<{
                 <input
                   value={mobilePin}
                   onChange={(e) => setMobilePin(e.target.value)}
-                  className="h-9 w-36 rounded-lg border border-[#ededed]/[0.08] bg-[#19191b] px-3 font-mono text-sm text-[#ededed]"
+                  className="h-9 w-36 rounded-lg glass-card px-3 font-mono text-sm text-[#ededed]"
                 />
               </div>
             )}
           </div>
 
-          <div className="space-y-3 rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-3.5">
+          <div className="space-y-3 rounded-xl border border-white/[0.10] bg-black/25 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium text-[#ededed]">AI automation &amp; free API keys</span>
               <button
                 type="button"
                 disabled={testingAi}
                 onClick={handleTestAi}
-                className="h-7 rounded-md border border-[#ededed]/[0.08] bg-[#232325] px-2.5 text-[11px] text-[#ededed] hover:bg-[#2a2a2d] disabled:opacity-50"
+                className="h-7 rounded-md border border-white/[0.10] bg-white/[0.075] px-2.5 text-[11px] text-[#ededed] hover:bg-white/[0.13] disabled:opacity-50"
               >
                 {testingAi ? 'Testing' : 'Test keys'}
               </button>
@@ -1571,7 +1703,7 @@ export const SettingsModal: React.FC<{
             </label>
 
             {testResults && (
-              <div className="space-y-1 rounded-lg border border-[#ededed]/[0.06] bg-[#19191b] p-2.5 text-[11px]">
+              <div className="space-y-1 rounded-lg glass-card p-2.5 text-[11px]">
                 {testResults.map((r) => (
                   <div key={r.provider} className="flex items-center justify-between">
                     <span className="text-[#ededed]">{r.label}</span>
@@ -1589,7 +1721,7 @@ export const SettingsModal: React.FC<{
           </div>
 
           {!isCloudRuntime && (
-            <label className="flex items-center justify-between rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-3.5 text-[#ededed]">
+            <label className="flex items-center justify-between rounded-xl border border-white/[0.10] bg-black/25 p-3.5 text-[#ededed]">
               <span>Minimize desktop window to system tray on close</span>
               <input
                 type="checkbox"
@@ -1601,7 +1733,7 @@ export const SettingsModal: React.FC<{
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#ededed]/[0.08] px-5 py-4">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/[0.10] px-5 py-4">
           <div className="flex gap-2">
             <button
               type="button"
@@ -1609,7 +1741,7 @@ export const SettingsModal: React.FC<{
                 onClose();
                 onOpenCsvImport();
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#ededed]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3 text-xs text-[#ededed]"
             >
               <Upload className="h-3.5 w-3.5 text-[#85858b]" strokeWidth={1.5} />
               Import CSV
@@ -1617,7 +1749,7 @@ export const SettingsModal: React.FC<{
             <button
               type="button"
               onClick={handleStartFresh}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#a1a1a6] hover:text-[#e5a93c]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3 text-xs text-[#a1a1a6] hover:text-[#e5a93c]"
             >
               <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
               Clear orders
@@ -1625,7 +1757,7 @@ export const SettingsModal: React.FC<{
             <button
               type="button"
               onClick={handleResetSeed}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#a1a1a6] hover:text-[#e5484d]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3 text-xs text-[#a1a1a6] hover:text-[#e5484d]"
             >
               <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
               Reset sample
@@ -1703,9 +1835,9 @@ export const CsvImportModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-[#ededed]/[0.08] bg-[#19191b] p-5 sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-[#ededed]/[0.08] pb-3">
+    <div className="fixed inset-0 z-50 flex items-end justify-center glass-overlay p-0 sm:items-center sm:p-4">
+      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl glass-modal p-5 sm:rounded-[26px]">
+        <div className="flex items-center justify-between border-b border-white/[0.10] pb-3">
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="h-4 w-4 text-[#a1a1a6]" strokeWidth={1.5} />
             <h2 className="text-base font-medium text-[#ededed]">Import spreadsheet (.xlsx / .csv)</h2>
@@ -1713,7 +1845,7 @@ export const CsvImportModal: React.FC<{
           <button
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#85858b] hover:bg-white/[0.075] hover:text-[#ededed]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -1725,7 +1857,7 @@ export const CsvImportModal: React.FC<{
           </p>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-[#ededed]/[0.08] bg-[#232325] px-3 text-xs text-[#ededed] hover:bg-[#2a2a2d]">
+            <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-white/[0.10] bg-white/[0.075] px-3 text-xs text-[#ededed] hover:bg-white/[0.13]">
               <Upload className="h-3.5 w-3.5 text-[#85858b]" strokeWidth={1.5} />
               Choose .xlsx or .csv
               <input
@@ -1736,12 +1868,12 @@ export const CsvImportModal: React.FC<{
               />
             </label>
 
-            <div className="inline-flex gap-1 rounded-lg border border-[#ededed]/[0.08] bg-[#141415] p-0.5">
+            <div className="inline-flex gap-1 rounded-lg border border-white/[0.10] bg-black/25 p-0.5">
               <button
                 type="button"
                 onClick={() => setMode('upsert')}
                 className={`h-8 rounded-md px-2.5 text-xs ${
-                  mode === 'upsert' ? 'bg-[#232325] text-[#ededed]' : 'text-[#85858b]'
+                  mode === 'upsert' ? 'bg-white/[0.075] text-[#ededed]' : 'text-[#85858b]'
                 }`}
               >
                 Upsert by Project ID
@@ -1750,7 +1882,7 @@ export const CsvImportModal: React.FC<{
                 type="button"
                 onClick={() => setMode('replace')}
                 className={`h-8 rounded-md px-2.5 text-xs ${
-                  mode === 'replace' ? 'bg-[#232325] text-[#ededed]' : 'text-[#85858b]'
+                  mode === 'replace' ? 'bg-white/[0.075] text-[#ededed]' : 'text-[#85858b]'
                 }`}
               >
                 Replace existing orders
@@ -1766,11 +1898,11 @@ export const CsvImportModal: React.FC<{
               setPreview(null);
             }}
             placeholder="Paste spreadsheet CSV contents or upload a .csv file"
-            className="w-full rounded-lg border border-[#ededed]/[0.08] bg-[#141415] p-3 font-mono text-[11px] text-[#ededed] placeholder-[#85858b] focus:border-[#ededed]/25 focus:outline-none"
+            className="w-full rounded-lg border border-white/[0.10] bg-black/25 p-3 font-mono text-[11px] text-[#ededed] placeholder-[#85858b] focus:border-[#f0b94b]/50 focus:outline-none"
           />
 
           {preview && (
-            <div className="space-y-2 rounded-xl border border-[#ededed]/[0.08] bg-[#141415] p-3.5">
+            <div className="space-y-2 rounded-xl border border-white/[0.10] bg-black/25 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium text-[#ededed]">
                   Parsed {preview.orderCount} orders ({preview.insertCount} new · {preview.updateCount} update)
@@ -1809,7 +1941,7 @@ export const CsvImportModal: React.FC<{
           )}
         </div>
 
-        <div className="mt-5 flex justify-end gap-2 border-t border-[#ededed]/[0.08] pt-4">
+        <div className="mt-5 flex justify-end gap-2 border-t border-white/[0.10] pt-4">
           <button type="button" onClick={onClose} className={secondaryBtnCls}>
             Cancel
           </button>
